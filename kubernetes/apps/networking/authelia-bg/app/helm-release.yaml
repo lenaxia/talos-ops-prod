@@ -55,20 +55,20 @@ spec:
       accessModes:
         - ReadWriteOnce
 
+    secret:
+      existingSecret: *appname
+      mountPath: /secrets
+
     # Break-glass Authelia (plan 02 §5, recorded tradeoffs):
-    # - 1FA-only (totp disabled) — IP/port-forward restricted, exists solely
-    #   for primary-Authelia outages, and login still requires the directory
-    #   password
+    # - 1FA-only (totp disabled) — ClusterIP/port-forward restricted, exists
+    #   solely for primary-Authelia outages, and login still requires the
+    #   directory password
     # - binds the NAS directory (the directory that currently works; the
     #   in-cluster OpenLDAP bind user is created at cutover)
     # - forward-auth only — no OIDC, no notifier, no password reset
-    # - ClusterIP, no ingress: kubectl port-forward svc/authelia-bg 9091:80
-    #   during an incident
-    config:
-      server:
-        buffers:
-          read: 4096
-          write: 4096
+    # - no ingress: kubectl port-forward svc/authelia-bg 9091:80 during an
+    #   incident
+    configMap:
       log:
         level: info
       telemetry:
