@@ -4,6 +4,8 @@ kind: Kustomization
 metadata:
   name: actions-runner-controller
   namespace: flux-system
+  labels:
+    sops.home.arpa/scope: ci
 spec:
   interval: 1h
   path: ./kubernetes/apps/actions-runner-system/actions-runner-controller/app
@@ -19,6 +21,8 @@ kind: Kustomization
 metadata:
   name: actions-runner-controller-runners
   namespace: flux-system
+  labels:
+    sops.home.arpa/scope: ci
 spec:
   dependsOn:
     - name: actions-runner-controller

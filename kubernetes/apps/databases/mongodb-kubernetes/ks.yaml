@@ -5,6 +5,7 @@ metadata:
   name: cluster-databases-mongodb-operator
   namespace: flux-system
   labels:
+    sops.home.arpa/scope: databases
     substitution.flux.home.arpa/enabled: "true"
 spec:
   dependsOn:
@@ -29,6 +30,7 @@ metadata:
   name: cluster-databases-mongodb-instances
   namespace: flux-system
   labels:
+    sops.home.arpa/scope: databases
     substitution.flux.home.arpa/enabled: "true"
 spec:
   dependsOn:

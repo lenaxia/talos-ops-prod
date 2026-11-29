@@ -4,6 +4,8 @@ kind: Kustomization
 metadata:
   name: &app flux-webhooks
   namespace: flux-system
+  labels:
+    sops.home.arpa/scope: talos
 spec:
   targetNamespace: flux-system
   commonMetadata:

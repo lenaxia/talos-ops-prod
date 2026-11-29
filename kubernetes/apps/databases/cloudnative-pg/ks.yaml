@@ -6,6 +6,7 @@ metadata:
   name: cluster-databases-postgres-operator
   namespace: flux-system
   labels:
+    sops.home.arpa/scope: databases
     substitution.flux.home.arpa/enabled: "true"
 spec:
   dependsOn:
@@ -32,6 +33,7 @@ metadata:
   name: cluster-databases-postgres-clusters
   namespace: flux-system
   labels:
+    sops.home.arpa/scope: databases
     substitution.flux.home.arpa/enabled: "true"
 spec:
   dependsOn:

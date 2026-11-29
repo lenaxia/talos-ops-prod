@@ -26,7 +26,7 @@ spec:
   decryption:
     provider: sops
     secretRef:
-      name: sops-age
+      name: apps-age-key
   postBuild:
     substitute: {}
     substituteFrom:

@@ -14,7 +14,7 @@ spec:
   decryption:
     provider: sops
     secretRef:
-      name: sops-age
+      name: apps-age-key
   postBuild:
     substituteFrom:
       - kind: ConfigMap
@@ -28,6 +28,9 @@ spec:
         name: cluster-user-secrets
         optional: true
   patches:
+    # Plan 05: default (apps scope) applies to all child Kustomizations;
+    # the scoped patches after it override the decryption secret for
+    # KSs carrying sops.home.arpa/scope labels. Later patches win.
     - patch: |-
         apiVersion: kustomize.toolkit.fluxcd.io/v1
         kind: Kustomization
@@ -37,7 +40,7 @@ spec:
           decryption:
             provider: sops
             secretRef:
-              name: sops-age
+              name: apps-age-key
           postBuild:
             substituteFrom:
               - kind: ConfigMap
@@ -54,3 +57,45 @@ spec:
         group: kustomize.toolkit.fluxcd.io
         kind: Kustomization
         labelSelector: substitution.flux.home.arpa/disabled notin (true)
+    - patch: |-
+        apiVersion: kustomize.toolkit.fluxcd.io/v1
+        kind: Kustomization
+        metadata:
+          name: not-used
+        spec:
+          decryption:
+            provider: sops
+            secretRef:
+              name: database-age-key
+      target:
+        group: kustomize.toolkit.fluxcd.io
+        kind: Kustomization
+        labelSelector: sops.home.arpa/scope in (databases)
+    - patch: |-
+        apiVersion: kustomize.toolkit.fluxcd.io/v1
+        kind: Kustomization
+        metadata:
+          name: not-used
+        spec:
+          decryption:
+            provider: sops
+            secretRef:
+              name: ci-age-key
+      target:
+        group: kustomize.toolkit.fluxcd.io
+        kind: Kustomization
+        labelSelector: sops.home.arpa/scope in (ci)
+    - patch: |-
+        apiVersion: kustomize.toolkit.fluxcd.io/v1
+        kind: Kustomization
+        metadata:
+          name: not-used
+        spec:
+          decryption:
+            provider: sops
+            secretRef:
+              name: talos-age-key
+      target:
+        group: kustomize.toolkit.fluxcd.io
+        kind: Kustomization
+        labelSelector: sops.home.arpa/scope in (talos)

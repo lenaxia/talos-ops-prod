@@ -1,12 +1,71 @@
 ---
+# Plan 05 — SOPS keys split by blast radius (2026-11-29).
+# Scopes: talos (bootstrap/Talos/flux root), database (databases ns),
+# ci (actions-runner-system), apps (everything else under kubernetes/apps).
+# Private keys: flux runtime secrets in kubernetes/flux/config/keys/ (each
+# file is self-encrypted with the key it carries); operator copies in
+# ~/.config/sops-age/ (escrow handling documented in the keys README).
 creation_rules:
+  - # self-encrypted flux key-ceremony secrets — each file uses its OWN key,
+    # so these exact-name rules must come before every generic rule
+    path_regex: kubernetes/flux/config/keys/talos-age-key\.sops\.yaml$
+    encrypted_regex: "^(data|stringData)$"
+    key_groups:
+      - age:
+          - "age13tc68jp4vz76qe8wyly99pxglavck5ez95k3av765gepnyv9wcusfg04ns"
+  - path_regex: kubernetes/flux/config/keys/database-age-key\.sops\.yaml$
+    encrypted_regex: "^(data|stringData)$"
+    key_groups:
+      - age:
+          - "age1hzpksz9g47zk4kr6dedv2d80646lcx0svx9m0qg9e6lseev3gv4scfzep7"
+  - path_regex: kubernetes/flux/config/keys/apps-age-key\.sops\.yaml$
+    encrypted_regex: "^(data|stringData)$"
+    key_groups:
+      - age:
+          - "age1sekhdulnnlnlura0ldgv2tc7kynhxnjt864veq5ychczhzvmxvfqf5v0l5"
+  - path_regex: kubernetes/flux/config/keys/ci-age-key\.sops\.yaml$
+    encrypted_regex: "^(data|stringData)$"
+    key_groups:
+      - age:
+          - "age1utxeqjnj4umskc0t935w2k69kjv957llta9shqfezw4ys4pf5vjstunn00"
   - # IMPORTANT: This rule MUST be above the others
     path_regex: talos/.*\.sops\.ya?ml
     key_groups:
       - age:
-          - "age1s88d8su4rmthz3ew2w3ygzj46auwfncefruzdtd536naumhpwa0s95lk3c"
-  - path_regex: kubernetes/.*\.sops\.ya?ml
+          - "age13tc68jp4vz76qe8wyly99pxglavck5ez95k3av765gepnyv9wcusfg04ns"
+  - # bootstrap material (talsecret etc.) — talos scope
+    path_regex: kubernetes/bootstrap/.*\.sops\.ya?ml
     encrypted_regex: "^(data|stringData)$"
     key_groups:
       - age:
-          - "age1s88d8su4rmthz3ew2w3ygzj46auwfncefruzdtd536naumhpwa0s95lk3c"
+          - "age13tc68jp4vz76qe8wyly99pxglavck5ez95k3av765gepnyv9wcusfg04ns"
+  - # flux root (vars/cluster-secrets bucket, config) — talos scope
+    path_regex: kubernetes/flux/.*\.sops\.ya?ml
+    encrypted_regex: "^(data|stringData)$"
+    key_groups:
+      - age:
+          - "age13tc68jp4vz76qe8wyly99pxglavck5ez95k3av765gepnyv9wcusfg04ns"
+  - # databases namespace — database scope
+    path_regex: kubernetes/apps/databases/.*\.sops\.ya?ml
+    encrypted_regex: "^(data|stringData)$"
+    key_groups:
+      - age:
+          - "age1hzpksz9g47zk4kr6dedv2d80646lcx0svx9m0qg9e6lseev3gv4scfzep7"
+  - # runners / CI — ci scope
+    path_regex: kubernetes/apps/actions-runner-system/.*\.sops\.ya?ml
+    encrypted_regex: "^(data|stringData)$"
+    key_groups:
+      - age:
+          - "age1utxeqjnj4umskc0t935w2k69kjv957llta9shqfezw4ys4pf5vjstunn00"
+  - # git webhook auth (flux-system apps tree) — talos scope
+    path_regex: kubernetes/apps/flux-system/.*\.sops\.ya?ml
+    encrypted_regex: "^(data|stringData)$"
+    key_groups:
+      - age:
+          - "age13tc68jp4vz76qe8wyly99pxglavck5ez95k3av765gepnyv9wcusfg04ns"
+  - # everything else under kubernetes/ — apps scope
+    path_regex: kubernetes/.*\.sops\.ya?ml
+    encrypted_regex: "^(data|stringData)$"
+    key_groups:
+      - age:
+          - "age1sekhdulnnlnlura0ldgv2tc7kynhxnjt864veq5ychczhzvmxvfqf5v0l5"
