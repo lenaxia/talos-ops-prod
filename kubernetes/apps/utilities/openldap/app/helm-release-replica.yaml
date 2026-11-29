@@ -96,13 +96,13 @@ spec:
               limits:
                 cpu: 500m
                 memory: 512Mi
-    # headless service: app-template resolves probe named-ports from the
+    # ClusterIP service (read-only endpoint): app-template resolves probe named-ports from the
     # service (disabled service renders probes with port 0 — schema-invalid),
     # and this also provides pod DNS. Reads normally go via openldap-headless
     # or the primary's `openldap` service.
     service:
       main:
-        type: Headless
+        type: ClusterIP
         ports:
           ldap:
             port: 389
