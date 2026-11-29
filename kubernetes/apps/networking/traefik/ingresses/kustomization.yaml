@@ -1,7 +1,9 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - traefik.yaml
+  # - traefik.yaml  # removed 2026-11-29 (plan 03): dashboard ingress depended on
+  # the insecure API port 8080, which is now closed. Reintroduce via api@internal
+  # with auth + IP restriction if a web dashboard is ever needed.
   - guacamole.yaml
   - proxmox.yaml
   - synology-dsm.yaml
