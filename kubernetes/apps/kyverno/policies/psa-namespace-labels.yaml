@@ -1,0 +1,71 @@
+# plan 06: Pod Security Admission labels, maintained declaratively.
+# Kyverno mutates the labels onto the namespaces so they survive namespace
+# recreation (live-only labels drift). Levels chosen from the 2026-11-29
+# server-side dry-run violation scan:
+#   enforce=restricted : namespaces with zero violating pods
+#   audit+warn        : namespaces with violations (backlog: mostly
+#                       allowPrivilegeEscalation != false, unrestricted
+#                       capabilities, runAsNonRoot / seccompProfile)
+# longhorn-system stays privileged (chart-managed, documented exemption);
+# kube-* / openebs-system are system namespaces and left unlabeled here.
+apiVersion: kyverno.io/v2
+kind: ClusterPolicy
+metadata:
+  name: psa-namespace-labels
+  annotations:
+    policies.kyverno.io/title: PSA Namespace Labels
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/subject: Namespace
+    policies.kyverno.io/description: >-
+      Maintains pod-security.kubernetes.io labels on workload namespaces:
+      enforce=restricted where the 2026-11-29 scan found no violations,
+      audit+warn=restricted elsewhere. Re-run the dry-run scan after
+      remediation and move namespaces to the enforce rule.
+spec:
+  mutateExistingOnPolicyUpdate: true
+  rules:
+    - name: enforce-restricted-clean-namespaces
+      match:
+        any:
+          - resources:
+              kinds: ["Namespace"]
+              names:
+                - actions-runner-system
+                - cert-manager
+                - flux-system
+                - gokore-ci
+                - kyverno
+                - observability
+      mutate:
+        patchStrategicMerge:
+          metadata:
+            labels:
+              pod-security.kubernetes.io/enforce: restricted
+    - name: audit-warn-restricted
+      match:
+        any:
+          - resources:
+              kinds: ["Namespace"]
+      exclude:
+        any:
+          - resources:
+              names:
+                - default
+                - kube-system
+                - kube-public
+                - kube-node-lease
+                - longhorn-system
+                - openebs-system
+                - llm-relay
+                - actions-runner-system
+                - cert-manager
+                - flux-system
+                - gokore-ci
+                - kyverno
+                - observability
+      mutate:
+        patchStrategicMerge:
+          metadata:
+            labels:
+              pod-security.kubernetes.io/audit: restricted
+              pod-security.kubernetes.io/warn: restricted

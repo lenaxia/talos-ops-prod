@@ -7,6 +7,7 @@ resources:
   #- apply-ingress-whitelist-annotations.yaml
   #- delete-cpu-limits.yaml
   - enforce-default-resource-limits.yaml
+  - psa-namespace-labels.yaml
   - snapshot-cronjob-controller.yaml
   - restrict-db-secret-sync-label.yaml
   - sync-postgres-secrets.yaml
