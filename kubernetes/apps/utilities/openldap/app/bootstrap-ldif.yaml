@@ -18,27 +18,27 @@ data:
     objectClass: organizationalRole
     cn: services
 
-    dn: cn=administrators,cn=groups,dc=kao,dc=family
-    objectClass: groupOfNames
-    cn: administrators
-    member: cn=admin,dc=kao,dc=family
-
     dn: cn=kaofamily,cn=groups,dc=kao,dc=family
-    objectClass: groupOfNames
+    objectClass: posixGroup
     cn: kaofamily
-    member: cn=admin,dc=kao,dc=family
+    gidNumber: 10000
+
+    dn: cn=administrators,cn=groups,dc=kao,dc=family
+    objectClass: posixGroup
+    cn: administrators
+    gidNumber: 10001
 
     dn: cn=bitwarden,cn=groups,dc=kao,dc=family
-    objectClass: groupOfNames
+    objectClass: posixGroup
     cn: bitwarden
-    member: cn=admin,dc=kao,dc=family
+    gidNumber: 10002
 
     dn: cn=plexaccess,cn=groups,dc=kao,dc=family
-    objectClass: groupOfNames
+    objectClass: posixGroup
     cn: plexaccess
-    member: cn=admin,dc=kao,dc=family
+    gidNumber: 10003
 
     dn: cn=ci,cn=groups,dc=kao,dc=family
-    objectClass: groupOfNames
+    objectClass: posixGroup
     cn: ci
-    member: cn=admin,dc=kao,dc=family
+    gidNumber: 10004
