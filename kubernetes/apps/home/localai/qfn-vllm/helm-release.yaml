@@ -5,12 +5,12 @@ metadata:
   name: &appname qfn-vllm
   namespace: &namespace home
 spec:
-  suspend: true
-  # 2026-11-07: PARKED — vLLM+AWQ path is infeasible on this host: the W4A16
-  # group-size (128) makes TP2 illegal (640/2=320 % 128 != 0, TP1-only quant),
-  # and with expert parallelism the 95 GB BF16 PLE table OOMs a 128 GiB host.
-  # QFN lives in ../llamacpp (llama.cpp streams the PLE from disk by design).
-  # Kept for a future single-96GB-card or PLE-light quant attempt.
+  # 2026-11-07 PARKED, 2026-11-29 cleaned up: the W4A16 group-size (128) makes
+  # TP2 illegal (640/2=320 % 128 != 0, TP1-only quant), and with expert
+  # parallelism the 95 GB BF16 PLE table OOMs a 128 GiB host. The llamacpp
+  # fallback that served QFN was removed (unused, unschedulable). Parked at
+  # 0 replicas — un-suspended so the release installs cleanly and the KS is
+  # green; revive for a single-96GB-card or PLE-light quant attempt.
   interval: 15m
   chart:
     spec:
