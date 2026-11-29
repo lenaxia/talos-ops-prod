@@ -31,21 +31,6 @@ spec:
         # osixia replication. Deferred to a deliberate follow-up; staging
         # milestone is the directory serving LDAPS with real TLS.
         replicas: 1
-        initContainers:
-          setup:
-            # osixia's startup chowns its certs and custom-ldif dirs, which
-            # fails on read-only secret/configMap mounts — copy into writable
-            # emptyDirs first.
-            image:
-              repository: docker.io/osixia/openldap
-              tag: 1.5.0@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28
-              pullPolicy: IfNotPresent
-            command:
-              - sh
-              - -c
-              - |
-                cp /certs-src/tls.crt /certs-src/tls.key /certs-src/ca.crt /container/service/slapd/assets/certs/
-                cp /ldif-src/01-base.ldif /container/service/slapd/assets/config/bootstrap/ldif/custom/
         containers:
           main:
             image:
@@ -61,12 +46,14 @@ spec:
               # plan 01: no anonymous bind, no readonly user
               LDAP_ALLOW_ANON_BINDING: 'false'
               LDAP_READONLY_USER: 'false'
-              # TLS from cert-manager (internal-ca); the secret carries the
-              # real ca.crt alongside the leaf chain
-              LDAP_TLS: 'true'
-              LDAP_TLS_CRT_FILENAME: 'tls.crt'
-              LDAP_TLS_KEY_FILENAME: 'tls.key'
-              LDAP_TLS_CA_CRT_FILENAME: 'ca.crt'
+              # Seed TLS certs and bootstrap LDIF from read-only mounts —
+              # osixia copies them into its own writable paths, which avoids
+              # both its startup chown and its post-setup config removal
+              # hitting mount points.
+              LDAP_SEED_INTERNAL_LDAP_TLS_CRT_FILE: /seed/certs/tls.crt
+              LDAP_SEED_INTERNAL_LDAP_TLS_KEY_FILE: /seed/certs/tls.key
+              LDAP_SEED_INTERNAL_LDAP_TLS_CA_CRT_FILE: /seed/certs/ca.crt
+              LDAP_SEED_INTERNAL_LDIF_PATH: /seed/ldif
               LDAP_TLS_ENFORCE: 'true'
               LDAP_TLS_VERIFY_CLIENT: 'never'
             probes:
@@ -120,21 +107,13 @@ spec:
         storageClass: longhorn
         globalMounts:
           - path: /etc/ldap/slapd.d
-      certs-src:
+      certs-seed:
         type: secret
         name: openldap-tls
         globalMounts:
-          - path: /certs-src
-      ldif-src:
+          - path: /seed/certs
+      ldif-seed:
         type: configMap
         name: openldap-bootstrap-ldif
         globalMounts:
-          - path: /ldif-src
-      certs:
-        type: emptyDir
-        globalMounts:
-          - path: /container/service/slapd/assets/certs
-      bootstrap:
-        type: emptyDir
-        globalMounts:
-          - path: /container/service/slapd/assets/config/bootstrap/ldif/custom
+          - path: /seed/ldif
