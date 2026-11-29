@@ -81,10 +81,12 @@ spec:
               LDAP_REMOVE_CONFIG_AFTER_SETUP: 'false'
               LDAP_TLS_ENFORCE: 'true'
               LDAP_TLS_VERIFY_CLIENT: 'never'
-              # plan 02 §1: syncrepl pair — the space-separated host list is
-              # osixia's expected format; each pod matches itself by hostname
+              # plan 02 §1: syncrepl pair (mirror mode, multi-master)
               LDAP_REPLICATION: 'true'
-              LDAP_REPLICATION_HOSTS: 'ldaps://openldap-0.openldap-headless.utilities.svc.cluster.local ldaps://openldap-replica-0.openldap-headless.utilities.svc.cluster.local'
+              # osixia parses this as a python2bash array (complex-bash-env).
+              # ldap:// (not ldaps://) because the chart template hardcodes
+              # starttls=critical; LDAP_TLS_ENFORCE still requires TLS.
+              LDAP_REPLICATION_HOSTS: "#PYTHON2BASH:['ldap://openldap-0.openldap-headless.utilities.svc.cluster.local','ldap://openldap-replica-0.openldap-headless.utilities.svc.cluster.local']"
             probes:
               startup:
                 enabled: true
