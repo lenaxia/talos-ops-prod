@@ -45,9 +45,10 @@ spec:
               pullPolicy: IfNotPresent
             env:
               # Plain internal listener; the NetworkPolicy is the boundary.
-              # allowed_nets empty = any source (policy-restricted).
+              # Pod CIDR + node subnet (kubelet probes arrive as node IPs;
+              # the empty-string "any" form does not survive the env parser).
               SMTPRELAY_LISTEN: ':587'
-              SMTPRELAY_ALLOWED_NETS: ''
+              SMTPRELAY_ALLOWED_NETS: '10.69.0.0/16 192.168.3.0/24'
               # plan 07 initial sender policy: only family-domain recipients
               # until personal domains are approved at cutover
               SMTPRELAY_ALLOWED_RECIPIENTS: '@${SECRET_DEV_DOMAIN}$'
