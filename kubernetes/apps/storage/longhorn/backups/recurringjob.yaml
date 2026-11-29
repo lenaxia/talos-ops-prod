@@ -1,0 +1,14 @@
+---
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: weekly-backup
+  namespace: longhorn-system
+spec:
+  name: weekly-backup
+  groups:
+    - default
+  task: backup
+  cron: "0 5 * * 0"
+  retain: 2
+  concurrency: 2

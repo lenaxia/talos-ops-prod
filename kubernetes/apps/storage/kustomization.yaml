@@ -5,6 +5,7 @@ resources:
   - ./namespace.yaml
   - ./kopia-web/ks.yaml
   - ./longhorn/ks.yaml
+  - ./longhorn/backups/ks.yaml
   - ./minio/ks.yaml
   - ./paperless/ks.yaml
   #- ./seaweedfs/ks.yaml
