@@ -26,7 +26,8 @@ spec:
       namespace: actions-runner-system
     template:
       spec:
-        automountServiceAccountToken: true
+        # 2026-11-29 (plan 04, runner isolation): do not mount the runner SA token.
+        automountServiceAccountToken: false
         affinity:
           nodeAffinity:
             requiredDuringSchedulingIgnoredDuringExecution:
