@@ -26,7 +26,7 @@ spec:
     controllers:
       main:
         type: statefulset
-        strategy: Recreate
+        strategy: RollingUpdate
         # NOTE: no reloader annotation — it fires on the secret's resourceVersion
         # bump during fresh installs, killing osixia's first-start mid-bootstrap
         # (the retry aborts on "already exists"). Rotate credentials manually +
