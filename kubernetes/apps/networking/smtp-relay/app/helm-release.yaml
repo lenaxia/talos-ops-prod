@@ -28,45 +28,37 @@ spec:
       nodeSelector:
         node-role.kubernetes.io/worker: 'true'
       automountServiceAccountToken: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 568
-        runAsGroup: 568
-        fsGroup: 568
     controllers:
       main:
         strategy: Recreate
         containers:
           main:
+            # decke/smtprelay v1.14.0 release binary on distroless (built and
+            # pushed from ./docker/Dockerfile in this app). Purpose-built
+            # forward-only relay: no message store, no UI, no API — reset
+            # tokens never rest on disk (plan 07, small-relay decision).
             image:
-              repository: docker.io/axllent/mailpit
-              tag: v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+              repository: ghcr.io/lenaxia/smtprelay
+              tag: v1.14.0@sha256:802faf210cc94df7ee9e368a6da239b0f7d5c2c2b5ba1c5f34c2d57a6c035ba5
               pullPolicy: IfNotPresent
             env:
-              # SMTP listener: internal 587, accept-any auth (NetworkPolicy is
-              # the real boundary — only allowlisted app pods can reach it).
-              MP_SMTP_BIND_ADDR: '0.0.0.0:587'
-              MP_SMTP_AUTH_ACCEPT_ANY: 'true'
-              MP_SMTP_AUTH_ALLOW_INSECURE: 'true'
-              MP_SMTP_DISABLE_RDNS: 'true'
-              MP_SMTP_MAX_RECIPIENTS: '10'
+              # Plain internal listener; the NetworkPolicy is the boundary.
+              # allowed_nets empty = any source (policy-restricted).
+              SMTPRELAY_LISTEN: ':587'
+              SMTPRELAY_ALLOWED_NETS: ''
               # plan 07 initial sender policy: only family-domain recipients
               # until personal domains are approved at cutover
-              MP_SMTP_ALLOWED_RECIPIENTS: '@${SECRET_DEV_DOMAIN}$'
-              # Web UI / API / metrics: ClusterIP only, no ingress
-              MP_UI_BIND_ADDR: '0.0.0.0:8025'
-              MP_ENABLE_PROMETHEUS: 'true'
-              # Persistent queue; prune by age — password-reset tokens must
-              # not rest in the store longer than they are valid
-              MP_DATABASE: /data/mailpit.db
-              MP_MAX_MESSAGES: '200'
-              MP_MAX_AGE: 24h
-              MP_DISABLE_VERSION_CHECK: 'true'
+              SMTPRELAY_ALLOWED_RECIPIENTS: '@${SECRET_DEV_DOMAIN}$'
+              SMTPRELAY_MAX_RECIPIENTS: '10'
+              SMTPRELAY_HOSTNAME: 'smtp-relay.networking.svc.cluster.local'
+              SMTPRELAY_LOG_FORMAT: 'json'
+              SMTPRELAY_LOG_LEVEL: 'info'
             envFrom:
-              # Upstream relay config (plan 07): all keys empty = relay disabled.
-              # Cutover: set MP_SMTP_RELAY_HOST/PORT/USERNAME/PASSWORD (+AUTH,
-              # STARTTLS) with the ROTATED provider credential via the blind
-              # set-value helper, then add MP_SMTP_RELAY_ALL: 'true' here.
+              # Upstream smarthost DSN (plan 07): empty = mail accepted then
+              # discarded. Cutover: set SMTPRELAY_REMOTES to e.g.
+              # starttls://user:pass@smtp.provider.com:587 with the ROTATED
+              # credential via the blind set-value helper. Nothing else
+              # changes.
               - secretRef:
                   name: smtp-relay-upstream
             probes:
@@ -76,13 +68,12 @@ spec:
                   tcpSocket:
                     port: 587
                   failureThreshold: 30
-                  periodSeconds: 5
+                  periodSeconds: 2
               readiness:
                 enabled: true
                 spec:
-                  httpGet:
-                    path: /
-                    port: 8025
+                  tcpSocket:
+                    port: 587
                   periodSeconds: 10
               liveness:
                 enabled: true
@@ -90,36 +81,17 @@ spec:
                   tcpSocket:
                     port: 587
                   periodSeconds: 30
-            securityContext:
-              allowPrivilegeEscalation: false
-              readOnlyRootFilesystem: true
-              capabilities:
-                drop: ['ALL']
             resources:
               requests:
                 cpu: 25m
-                memory: 128Mi
+                memory: 64Mi
               limits:
                 cpu: 500m
-                memory: 256Mi
+                memory: 128Mi
     service:
       main:
         controller: main
         type: ClusterIP
         ports:
-          http:
-            port: 8025
           smtp:
             port: 587
-    persistence:
-      data:
-        type: persistentVolumeClaim
-        accessMode: ReadWriteOnce
-        size: 5Gi
-        storageClass: longhorn
-        globalMounts:
-          - path: /data
-      tmp:
-        type: emptyDir
-        globalMounts:
-          - path: /tmp

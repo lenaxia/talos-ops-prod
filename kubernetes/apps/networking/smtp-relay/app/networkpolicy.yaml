@@ -42,20 +42,8 @@ spec:
       ports:
         - protocol: TCP
           port: 587
-    # UI / API / metrics: monitoring and same-namespace only (kubectl
-    # port-forward arrives via the node and is unaffected)
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: monitoring
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: networking
-      ports:
-        - protocol: TCP
-          port: 8025
   egress:
-    # DNS (reverse lookups are disabled, but upstream relay needs resolution)
+    # DNS for upstream smarthost resolution
     - to:
         - namespaceSelector:
             matchLabels:
