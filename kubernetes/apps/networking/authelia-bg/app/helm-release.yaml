@@ -119,10 +119,20 @@ spec:
             path: "authentication.ldap.password"
 
       storage:
-        local:
-          path: "/var/lib/authelia/db.sqlite3"
+        # authelia 4.39 dropped SQLite storage; the break-glass points at the
+        # 3-replica CNPG cluster (more available than the primary Authelia it
+        # hedges). Shares the primary's database — with 2FA/OIDC/reset all
+        # disabled it is effectively read-only at runtime.
         encryption_key:
           path: "storage.encryption.key"
+        postgres:
+          enabled: true
+          address: 'tcp://defaultpg-rw.databases.svc.cluster.local:5432'
+          database: authelia
+          schema: public
+          username: authelia
+          password:
+            path: "storage.postgres.password.txt"
 
       access_control:
         default_policy: one_factor
