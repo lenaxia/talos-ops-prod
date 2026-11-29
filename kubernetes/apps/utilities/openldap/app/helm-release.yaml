@@ -22,8 +22,10 @@ spec:
     controllers:
       main:
         strategy: Recreate
-        annotations:
-          reloader.stakater.com/auto: 'true'
+        # NOTE: no reloader annotation — it fires on the secret's resourceVersion
+        # bump during fresh installs, killing osixia's first-start mid-bootstrap
+        # (the retry aborts on "already exists"). Rotate credentials manually +
+        # restart on the rare secret change.
         # 2026-11-29 (plan 01, staged): single node first. The read replica
         # needs either per-pod volumeClaimTemplates (app-template 5.3 renders
         # static shared PVCs for statefulsets — two slapds on one DB would
