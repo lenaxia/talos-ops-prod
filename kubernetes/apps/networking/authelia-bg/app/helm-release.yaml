@@ -80,7 +80,7 @@ spec:
         expiration: 1h
         inactivity: 5m
         remember_me: 1M
-        secret:
+        encryption_key:
           path: "session.secret"
         cookies:
           - domain: "${SECRET_DEV_DOMAIN}"
@@ -125,8 +125,9 @@ spec:
         disable: true
       webauthn:
         disable: true
-      duo:
-        disable: true
 
       notifier:
-        disable: true
+        disable_startup_check: true
+        filesystem:
+          enabled: true
+          filename: /dev/null
