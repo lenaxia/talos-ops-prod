@@ -23,6 +23,8 @@ spec:
       # so slapadd fails to write config/data without fsGroup
       securityContext:
         runAsNonRoot: true
+        runAsUser: 911
+        runAsGroup: 911
         fsGroup: 911
       # shared marker so openldap-headless selects BOTH the primary and
       # these pods (app.kubernetes.io/name differs between the two HRs)
