@@ -45,3 +45,4 @@ venv
 kubernetes/apps/media/bazarr/app/config.ini
 kubernetes/apps/storage/paperless/app/config/doc565*
 kubernetes/apps/home/localai/app/testing/
+.kube/
