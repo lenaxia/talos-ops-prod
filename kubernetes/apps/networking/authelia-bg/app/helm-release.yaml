@@ -1,0 +1,132 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &appname authelia-bg
+  namespace: networking
+spec:
+  interval: 15m
+  chart:
+    spec:
+      chart: authelia
+      version: 0.11.6
+      sourceRef:
+        kind: HelmRepository
+        name: authelia-charts
+        namespace: flux-system
+      interval: 15m
+  install:
+    remediation:
+      retries: 4
+  upgrade:
+    remediation:
+      retries: 4
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+              name: authelia-bg
+            patch: |
+              - op: add
+                path: /spec/template/spec/automountServiceAccountToken
+                value: false
+  values:
+    image:
+      repository: docker.io/authelia/authelia
+      tag: 4.39.13
+      pullPolicy: IfNotPresent
+
+    service:
+      type: ClusterIP
+      port: 80
+
+    pod:
+      kind: Deployment
+      replicas: 1
+      selectors:
+        nodeSelector:
+          node-role.kubernetes.io/worker: "true"
+
+    persistence:
+      enabled: true
+      size: 1Gi
+      storageClass: longhorn
+      accessModes:
+        - ReadWriteOnce
+
+    # Break-glass Authelia (plan 02 §5, recorded tradeoffs):
+    # - 1FA-only (totp disabled) — IP/port-forward restricted, exists solely
+    #   for primary-Authelia outages, and login still requires the directory
+    #   password
+    # - binds the NAS directory (the directory that currently works; the
+    #   in-cluster OpenLDAP bind user is created at cutover)
+    # - forward-auth only — no OIDC, no notifier, no password reset
+    # - ClusterIP, no ingress: kubectl port-forward svc/authelia-bg 9091:80
+    #   during an incident
+    config:
+      server:
+        buffers:
+          read: 4096
+          write: 4096
+      log:
+        level: info
+      telemetry:
+        metrics:
+          enabled: false
+
+      session:
+        name: authelia_bg_session
+        expiration: 1h
+        inactivity: 5m
+        remember_me: 1M
+        secret:
+          path: "session.secret"
+        cookies:
+          - domain: "${SECRET_DEV_DOMAIN}"
+            subdomain: "authelia-bg"
+
+      authentication_backend:
+        password_reset:
+          disable: true
+        refresh_interval: 5m
+        ldap:
+          enabled: true
+          implementation: custom
+          address: "ldap://192.168.0.120"
+          timeout: 5s
+          start_tls: false
+          base_dn: "dc=kao,dc=family"
+          additional_users_dn: "cn=users"
+          users_filter: "(&({username_attribute}={input})(objectClass=posixAccount))"
+          additional_groups_dn: "cn=groups"
+          groups_filter: "(&(member={dn})(objectClass=posixGroup))"
+          attributes:
+            username: uid
+            group_name: cn
+            display_name: displayName
+            mail: mail
+          permit_referrals: false
+          permit_unauthenticated_bind: false
+          user: "uid=autheliauser,cn=users,dc=kao,dc=family"
+          password:
+            path: "authentication.ldap.password"
+
+      storage:
+        local:
+          path: "/var/lib/authelia/db.sqlite3"
+        encryption_key:
+          path: "storage.encryption.key"
+
+      access_control:
+        default_policy: one_factor
+
+      totp:
+        disable: true
+      webauthn:
+        disable: true
+      duo:
+        disable: true
+
+      notifier:
+        disable: true

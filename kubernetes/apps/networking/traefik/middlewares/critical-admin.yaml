@@ -1,0 +1,15 @@
+---
+# plan 03: chain-critical-admin — for admin/recovery hosts that must stay
+# reachable when Authelia itself is down. No auth middleware; the boundary is
+# source-IP (LAN + Tailscale CGNAT). Not referenced by any ingress yet —
+# attach deliberately (e.g. break-glass portals, node dashboards).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: chain-critical-admin
+  namespace: networking
+spec:
+  ipAllowList:
+    sourceRange:
+      - 192.168.0.0/16
+      - 100.64.0.0/10
