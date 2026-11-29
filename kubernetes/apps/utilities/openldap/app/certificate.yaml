@@ -18,7 +18,7 @@ spec:
     - openldap-headless.utilities.svc
     - openldap-headless.utilities.svc.cluster.local
     - openldap-0.openldap-headless.utilities.svc.cluster.local
-    - openldap-1.openldap-headless.utilities.svc.cluster.local
+    - openldap-replica-0.openldap-headless.utilities.svc.cluster.local
   issuerRef:
     name: internal-ca
     kind: ClusterIssuer

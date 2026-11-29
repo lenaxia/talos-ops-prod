@@ -19,19 +19,24 @@ spec:
       nodeSelector:
         node-role.kubernetes.io/worker: 'true'
       automountServiceAccountToken: false
+      # shared marker so openldap-headless selects BOTH the primary and the
+      # openldap-replica HelmRelease pods (app.kubernetes.io/name differs)
+      labels:
+        ldap.thekao.family/directory: 'true'
     controllers:
       main:
+        type: statefulset
         strategy: Recreate
         # NOTE: no reloader annotation — it fires on the secret's resourceVersion
         # bump during fresh installs, killing osixia's first-start mid-bootstrap
         # (the retry aborts on "already exists"). Rotate credentials manually +
         # restart on the rare secret change.
-        # 2026-11-29 (plan 01, staged): single node first. The read replica
-        # needs either per-pod volumeClaimTemplates (app-template 5.3 renders
-        # static shared PVCs for statefulsets — two slapds on one DB would
-        # corrupt) or a second controller with pod hostname identity for
-        # osixia replication. Deferred to a deliberate follow-up; staging
-        # milestone is the directory serving LDAPS with real TLS.
+        # 2026-11-29 (plan 02 §1): primary of a replicating pair. app-template
+        # 5.3 renders static PVCs, so the read replica is a SECOND HelmRelease
+        # (openldap-replica) — each single-replica StatefulSet gets its own
+        # volume and stable pod DNS via the shared headless service. The
+        # ClusterIP `openldap` service selects only these pods = primary
+        # (read/write). Writes must never target the replica.
         replicas: 1
         initContainers:
           setup:
@@ -76,6 +81,10 @@ spec:
               LDAP_REMOVE_CONFIG_AFTER_SETUP: 'false'
               LDAP_TLS_ENFORCE: 'true'
               LDAP_TLS_VERIFY_CLIENT: 'never'
+              # plan 02 §1: syncrepl pair — the space-separated host list is
+              # osixia's expected format; each pod matches itself by hostname
+              LDAP_REPLICATION: 'true'
+              LDAP_REPLICATION_HOSTS: 'ldaps://openldap-0.openldap-headless.utilities.svc.cluster.local ldaps://openldap-replica-0.openldap-headless.utilities.svc.cluster.local'
             probes:
               startup:
                 enabled: true
