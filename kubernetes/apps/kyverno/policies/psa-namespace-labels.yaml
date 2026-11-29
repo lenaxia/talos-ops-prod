@@ -22,7 +22,8 @@ metadata:
       audit+warn=restricted elsewhere. Re-run the dry-run scan after
       remediation and move namespaces to the enforce rule.
 spec:
-  mutateExistingOnPolicyUpdate: true
+  # v1 API: mutate happens at namespace create/update (admission); the
+  # three manifest-less namespaces were also labeled live once.
   rules:
     - name: enforce-restricted-clean-namespaces
       match:
