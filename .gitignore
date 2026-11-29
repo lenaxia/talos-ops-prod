@@ -41,3 +41,7 @@ config.*.yaml
 venv
 .tmp
 .pytest_cache/
+# 2026-11-29: stray runtime/debug artifacts removed from Git (gitleaks findings)
+kubernetes/apps/media/bazarr/app/config.ini
+kubernetes/apps/storage/paperless/app/config/doc565*
+kubernetes/apps/home/localai/app/testing/
