@@ -28,6 +28,10 @@ spec:
       memory: 4Gi
   priorityClassName: database-protected
   primaryUpdateStrategy: unsupervised
+  # plan 02: controlled updates without manual gates — switchover method plus
+  # a short failover window instead of the 1h default delay
+  primaryUpdateMethod: switchover
+  switchoverDelay: 30
   storage:
     size: 20Gi
     storageClass: openebs-hostpath
