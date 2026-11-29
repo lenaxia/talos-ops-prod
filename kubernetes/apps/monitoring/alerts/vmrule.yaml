@@ -57,13 +57,26 @@ spec:
           annotations:
             summary: "defaultpg has no ready instances — SSO storage down"
         - alert: OpenLDAPDirectoryDown
-          expr: sum(kube_pod_container_status_ready{namespace="utilities",pod=~"openldap-[0-9]+.*"} == 1) < 1
+          # 1377: the pair is openldap + openldap-replica — both must be
+          # counted for a true "identity backend down" signal
+          expr: sum(kube_pod_container_status_ready{namespace="utilities",pod=~"openldap(-replica)?-[0-9]+.*"} == 1) < 1
           for: 2m
           labels:
             severity: critical
             component: identity
           annotations:
             summary: "In-cluster OpenLDAP has no ready pods — identity backend down"
+        - alert: OpenLDAPReplicationMemberDown
+          # 1377: syncrepl pair (openldap + openldap-replica, mirror mode).
+          # Critical fires only when the whole pair is down; this warning
+          # catches single-member loss before redundancy is gone.
+          expr: sum(kube_pod_container_status_ready{namespace="utilities",pod=~"openldap(-replica)?-[0-9]+.*"} == 1) < 2
+          for: 5m
+          labels:
+            severity: warning
+            component: identity
+          annotations:
+            summary: "OpenLDAP replication pair degraded — one member down"
         - alert: KopiaBackupServerDown
           expr: sum(kube_pod_container_status_ready{namespace="storage",pod=~"kopia-.*"} == 1) < 1
           for: 5m
