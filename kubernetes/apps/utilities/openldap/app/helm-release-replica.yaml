@@ -26,7 +26,7 @@ spec:
     controllers:
       main:
         type: statefulset
-        strategy: Recreate
+        strategy: RollingUpdate
         # plan 02 §1: read replica of the openldap pair. Single-replica
         # StatefulSet with its own static PVC (app-template 5.3 cannot
         # render per-pod volumeClaimTemplates). Receives data via syncrepl
