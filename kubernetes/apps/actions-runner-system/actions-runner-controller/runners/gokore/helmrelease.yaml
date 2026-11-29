@@ -5,6 +5,11 @@ metadata:
   name: &app gokore-runner
   namespace: actions-runner-system
 spec:
+  # 2026-11-29 (plan 04): retired until runner revival. maxRunners is 0 and the
+  # ARC controller is scaled to 0; suspending stops helm-controller from retrying
+  # an upgrade whose AutoscalingRunnerSet readiness gate can never pass while
+  # the controller is down. Unsuspend as part of the revival runbook (plan 04).
+  suspend: true
   interval: 1h
   chartRef:
     kind: OCIRepository

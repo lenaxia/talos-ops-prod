@@ -5,6 +5,8 @@ metadata:
   name: &app ai-trading-runner
   namespace: actions-runner-system
 spec:
+  # 2026-11-29 (plan 04): retired until runner revival (see gokore-runner note).
+  suspend: true
   interval: 1h
   chartRef:
     kind: OCIRepository
