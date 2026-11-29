@@ -52,13 +52,18 @@ spec:
               pullPolicy: IfNotPresent
             env:
               TZ: ${TIMEZONE}
-              KOPIA_PASSWORD: none
               KOPIA_CONFIG_PATH: /config/repository.config
               KOPIA_LOG_DIR: /config/logs
               KOPIA_CACHE_DIRECTORY: /config/cache
               KOPIA_PERSIST_CREDENTIALS_ON_CONNECT: 'false'
               KOPIA_CHECK_FOR_UPDATES: 'false'
               RCLONE_CONFIG: /config/rclone/rclone.conf
+            envFrom:
+              # repository password (re-encrypted 2026-11-29 via
+              # `kopia repository change-password`; the same value is the
+              # server-user credential for lenaxia@kopia, stored in the repo)
+              - secretRef:
+                  name: kopia-server
             command: kopia
             args:
               - server
@@ -66,7 +71,6 @@ spec:
               - --insecure
               - --address=0.0.0.0:80
               - --metrics-listen-addr=0.0.0.0:8080
-              - --without-password
     service:
       main:
         type: LoadBalancer
