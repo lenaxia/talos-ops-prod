@@ -52,7 +52,6 @@ spec:
                 cp /certs-src/tls.crt /container/service/slapd/assets/certs/ldap.crt
                 cp /certs-src/tls.key /container/service/slapd/assets/certs/ldap.key
                 cp /certs-src/ca.crt /container/service/slapd/assets/certs/ca.crt
-                cp /ldif-src/01-base.ldif /container/service/slapd/assets/config/bootstrap/ldif/custom/01-base.ldif
         containers:
           main:
             image:
@@ -133,11 +132,6 @@ spec:
         name: openldap-tls
         globalMounts:
           - path: /certs-src
-      ldif-src:
-        type: configMap
-        name: openldap-bootstrap-ldif
-        globalMounts:
-          - path: /ldif-src
       certs:
         type: emptyDir
         globalMounts:
