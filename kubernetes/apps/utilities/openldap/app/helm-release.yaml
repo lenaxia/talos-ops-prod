@@ -72,6 +72,10 @@ spec:
               OPENLDAP_BOOTSTRAP_REPLICATION: 'true'
               OPENLDAP_BOOTSTRAP_REPLICATION_HOSTS: 'ldap://openldap-0.openldap-headless.utilities.svc.cluster.local:3890 ldap://openldap-replica-0.openldap-headless.utilities.svc.cluster.local:3890'
               OPENLDAP_BOOTSTRAP_REPLICATION_TLS: 'true'
+              # default template is 'starttls=critical tls_reqcert=demand' with no
+              # CA — slapd then uses the system trust store and rejects our
+              # internal CA (self-signed chain). Point it at the mounted CA.
+              OPENLDAP_BOOTSTRAP_REPLICATION_TLS_SYNC_REPL: 'starttls=critical tls_reqcert=demand tls_cacert=/container/services/openldap/assets/certs/ca.crt'
               OPENLDAP_BOOTSTRAP_REPLICATION_MEMBEROF: 'true'
             probes:
               startup:
