@@ -26,6 +26,7 @@ spec:
     defaultPodOptions:
       nodeSelector:
         node-role.kubernetes.io/worker: "true"
+      automountServiceAccountToken: false
       # No podAntiAffinity needed at replicas=1. (Preserved as commented reference
       # for a future scale-up back to HA — see the git history of this file for
       # the previous 3-replica + Sentinel manifest, and the fix/redis-sentinel-
@@ -130,3 +131,12 @@ spec:
         defaultMode: 0755
         globalMounts:
           - path: /scripts
+      # plan 02: AOF on persistent storage — sessions survive pod restarts
+      # (T8: re-login is the alternative, but this is cheap insurance)
+      data:
+        type: persistentVolumeClaim
+        accessMode: ReadWriteOnce
+        size: 1Gi
+        storageClass: longhorn
+        globalMounts:
+          - path: /data
