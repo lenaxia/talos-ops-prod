@@ -1,0 +1,24 @@
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: openldap
+  namespace: utilities
+spec:
+  secretName: openldap-tls
+  duration: 8760h
+  renewBefore: 720h
+  dnsNames:
+    - openldap
+    - openldap.utilities
+    - openldap.utilities.svc
+    - openldap.utilities.svc.cluster.local
+    - openldap-headless
+    - openldap-headless.utilities
+    - openldap-headless.utilities.svc
+    - openldap-headless.utilities.svc.cluster.local
+    - openldap-0.openldap-headless.utilities.svc.cluster.local
+    - openldap-1.openldap-headless.utilities.svc.cluster.local
+  issuerRef:
+    name: internal-ca
+    kind: ClusterIssuer

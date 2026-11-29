@@ -1,15 +1,11 @@
+---
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: utilities
-commonLabels:
-  app.kubernetes.io/name: &app openldap
-  app.kubernetes.io/instance: *app
+# No commonLabels: selectors are written explicitly where they are needed.
 resources:
-  - helm-release.yaml
   - secret.sops.yaml
-configMapGenerator:
-  - name: schemaldif
-    files:
-      - ./config/schema.ldif
-generatorOptions:
-  disableNameSuffixHash: true
+  - helm-release.yaml
+  - certificate.yaml
+  - headless-service.yaml
+  - bootstrap-ldif.yaml
