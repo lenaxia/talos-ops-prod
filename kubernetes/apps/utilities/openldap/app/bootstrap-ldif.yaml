@@ -19,36 +19,31 @@ data:
     cn: services
 
     dn: cn=administrators,cn=groups,dc=kao,dc=family
-    objectClass: posixGroup
     objectClass: groupOfNames
     cn: administrators
-    gidNumber: 10001
     member: cn=admin,dc=kao,dc=family
 
     dn: cn=kaofamily,cn=groups,dc=kao,dc=family
-    objectClass: posixGroup
     objectClass: groupOfNames
     cn: kaofamily
-    gidNumber: 10002
     member: cn=admin,dc=kao,dc=family
 
     dn: cn=bitwarden,cn=groups,dc=kao,dc=family
-    objectClass: posixGroup
     objectClass: groupOfNames
     cn: bitwarden
-    gidNumber: 10003
     member: cn=admin,dc=kao,dc=family
 
     dn: cn=plexaccess,cn=groups,dc=kao,dc=family
-    objectClass: posixGroup
     objectClass: groupOfNames
     cn: plexaccess
-    gidNumber: 10004
     member: cn=admin,dc=kao,dc=family
 
     dn: cn=ci,cn=groups,dc=kao,dc=family
-    objectClass: posixGroup
     objectClass: groupOfNames
     cn: ci
-    gidNumber: 10005
     member: cn=admin,dc=kao,dc=family
+
+    dn: olcDatabase={1}{{ LDAP_BACKEND }},cn=config
+    changetype: modify
+    add: olcDisallow
+    olcDisallow: bind_anon
