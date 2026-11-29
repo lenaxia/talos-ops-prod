@@ -41,6 +41,16 @@ spec:
   affinity:
     nodeSelector:
       node-role.kubernetes.io/worker: "true"
+    # plan 02 §4: spread the three instances across distinct workers so one
+    # node loss costs at most one instance (DoNotSchedule — quorum math
+    # depends on it, not luck)
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            cnpg.io/cluster: defaultpg
   monitoring:
     enablePodMonitor: true
   postgresql:
