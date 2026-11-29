@@ -148,11 +148,20 @@ talos-ops-prod/
 
     bootstrap/                 talhelper configs and initial helmfile
     .taskfiles/                task runner task definitions
-    docs/                      operational notes and upgrade logs
+    docs/                      operational notes, upgrade logs, cluster hardening plans
     .sops.yaml                 SOPS encryption config
     Taskfile.yaml              top-level task runner
     config.sample.yaml         template bootstrap config (do not use directly)
 ```
+
+### Cluster resilience and hardening plans
+
+Post-incident hardening design plans live in `docs/2026-11-28-cluster-resilience-and-hardening/`.
+Start with its `README.md` and `00-tenets-invariants-goals.md` — the latter is the
+decision framework (tenets/invariants/goals) that orders all hardening work. These are
+sanitized public copies; live-state and incident detail live in the private master.
+Weigh any proposal that changes cluster security posture against that framework before
+implementing it.
 
 ---
 
