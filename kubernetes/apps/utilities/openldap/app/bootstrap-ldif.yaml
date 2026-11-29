@@ -42,8 +42,3 @@ data:
     objectClass: groupOfNames
     cn: ci
     member: cn=admin,dc=kao,dc=family
-
-    dn: olcDatabase={1}{{ LDAP_BACKEND }},cn=config
-    changetype: modify
-    add: olcDisallow
-    olcDisallow: bind_anon
