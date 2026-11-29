@@ -1,5 +1,5 @@
 # plan 06: Pod Security Admission labels, maintained declaratively.
-# Kyverno mutates the labels onto the namespaces so they survive namespace
+# Maintains labels on namespaces without git manifests (cilium-secrets,
 # recreation (live-only labels drift). Levels chosen from the 2026-11-29
 # server-side dry-run violation scan:
 #   enforce=restricted : namespaces with zero violating pods
@@ -8,7 +8,7 @@
 #                       capabilities, runAsNonRoot / seccompProfile)
 # longhorn-system stays privileged (chart-managed, documented exemption);
 # kube-* / openebs-system are system namespaces and left unlabeled here.
-apiVersion: kyverno.io/v2
+apiVersion: kyverno.io/v1
 kind: ClusterPolicy
 metadata:
   name: psa-namespace-labels
