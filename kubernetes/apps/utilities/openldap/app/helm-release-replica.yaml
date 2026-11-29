@@ -55,9 +55,9 @@ spec:
               OPENLDAP_BOOTSTRAP_TLS: 'true'
               OPENLDAP_BOOTSTRAP_TLS_REQUIRED: 'true'
               OPENLDAP_BOOTSTRAP_TLS_VERIFY_CLIENT: 'never'
-              OPENLDAP_BOOTSTRAP_DATA_TREE: 'true'
-              OPENLDAP_BOOTSTRAP_DATA_TREE_USERS_DN: 'ou=people,dc=kao,dc=family'
-              OPENLDAP_BOOTSTRAP_DATA_TREE_GROUPS_DN: 'ou=groups,dc=kao,dc=family'
+              # v1 DIT shape (cn=users/cn=groups/cn=services containers) is
+              # restored from the LDIF export, not created by bootstrap
+              OPENLDAP_BOOTSTRAP_DATA_TREE: 'false'
               OPENLDAP_BOOTSTRAP_MEMBEROF: 'true'
               OPENLDAP_BOOTSTRAP_REFINT: 'true'
               OPENLDAP_BOOTSTRAP_REPLICATION: 'true'
