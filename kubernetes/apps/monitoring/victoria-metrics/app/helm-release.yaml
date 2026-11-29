@@ -319,6 +319,37 @@ spec:
     # was removed at cutover — these were previously borrowed from it).
     kube-state-metrics:
       enabled: true
+      # plan 04 §5: drop the secrets collector — KSM's job here is counts and
+      # object state for the VMRule canaries, not Secret object metadata
+      # (the chart default list includes secrets).
+      resources:
+        - certificatesigningrequests
+        - configmaps
+        - cronjobs
+        - daemonsets
+        - deployments
+        - endpointslices
+        - horizontalpodautoscalers
+        - ingresses
+        - jobs
+        - leases
+        - limitranges
+        - mutatingwebhookconfigurations
+        - namespaces
+        - networkpolicies
+        - nodes
+        - persistentvolumeclaims
+        - persistentvolumes
+        - poddisruptionbudgets
+        - pods
+        - replicasets
+        - replicationcontrollers
+        - resourcequotas
+        - services
+        - statefulsets
+        - storageclasses
+        - validatingwebhookconfigurations
+        - volumeattachments
     prometheus-node-exporter:
       enabled: true
 

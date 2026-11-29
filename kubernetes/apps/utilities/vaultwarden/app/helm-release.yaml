@@ -83,7 +83,7 @@ spec:
           cert-manager.io/cluster-issuer: letsencrypt-production
           traefik.ingress.kubernetes.io/router.entrypoints: websecure
           traefik.ingress.kubernetes.io/router.middlewares: 
-            networking-chain-authelia@kubernetescrd
+            networking-chain-critical-admin@kubernetescrd
         hosts:
           - host: &uri vault.${SECRET_DEV_DOMAIN}
             paths:
