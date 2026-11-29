@@ -4,4 +4,3 @@ kind: Kustomization
 namespace: longhorn-system
 resources:
   - secret.sops.yaml
-  - recurringjob.yaml
