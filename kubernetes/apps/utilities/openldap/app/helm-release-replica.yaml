@@ -96,11 +96,18 @@ spec:
               limits:
                 cpu: 500m
                 memory: 512Mi
-    # no ClusterIP service: reads go through openldap-headless or the
-    # primary's `openldap` service
+    # headless service: app-template resolves probe named-ports from the
+    # service (disabled service renders probes with port 0 — schema-invalid),
+    # and this also provides pod DNS. Reads normally go via openldap-headless
+    # or the primary's `openldap` service.
     service:
       main:
-        enabled: false
+        type: Headless
+        ports:
+          ldap:
+            port: 389
+          ldaps:
+            port: 636
     persistence:
       data:
         type: persistentVolumeClaim
