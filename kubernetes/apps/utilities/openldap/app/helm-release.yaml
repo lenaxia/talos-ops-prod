@@ -21,10 +21,31 @@ spec:
       automountServiceAccountToken: false
     controllers:
       main:
-        type: statefulset
-        replicas: 2
+        strategy: Recreate
         annotations:
           reloader.stakater.com/auto: 'true'
+        # 2026-11-29 (plan 01, staged): single node first. The read replica
+        # needs either per-pod volumeClaimTemplates (app-template 5.3 renders
+        # static shared PVCs for statefulsets — two slapds on one DB would
+        # corrupt) or a second controller with pod hostname identity for
+        # osixia replication. Deferred to a deliberate follow-up; staging
+        # milestone is the directory serving LDAPS with real TLS.
+        replicas: 1
+        initContainers:
+          setup:
+            # osixia's startup chowns its certs and custom-ldif dirs, which
+            # fails on read-only secret/configMap mounts — copy into writable
+            # emptyDirs first.
+            image:
+              repository: docker.io/osixia/openldap
+              tag: 1.5.0@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28
+              pullPolicy: IfNotPresent
+            command:
+              - sh
+              - -c
+              - |
+                cp /certs-src/tls.crt /certs-src/tls.key /certs-src/ca.crt /container/service/slapd/assets/certs/
+                cp /ldif-src/01-base.ldif /container/service/slapd/assets/config/bootstrap/ldif/custom/
         containers:
           main:
             image:
@@ -40,15 +61,12 @@ spec:
               # plan 01: no anonymous bind, no readonly user
               LDAP_ALLOW_ANON_BINDING: 'false'
               LDAP_READONLY_USER: 'false'
-              # plan 01 §3: 2-way replication, both members via headless DNS
-              LDAP_REPLICATION: 'true'
-              LDAP_REPLICATION_HOSTS: "['ldaps://openldap-0.openldap-headless.utilities.svc.cluster.local:636','ldaps://openldap-1.openldap-headless.utilities.svc.cluster.local:636']"
-              # TLS from cert-manager (internal-ca); tls.crt carries the full
-              # chain so it doubles as the CA file
+              # TLS from cert-manager (internal-ca); the secret carries the
+              # real ca.crt alongside the leaf chain
               LDAP_TLS: 'true'
               LDAP_TLS_CRT_FILENAME: 'tls.crt'
               LDAP_TLS_KEY_FILENAME: 'tls.key'
-              LDAP_TLS_CA_CRT_FILENAME: 'tls.crt'
+              LDAP_TLS_CA_CRT_FILENAME: 'ca.crt'
               LDAP_TLS_ENFORCE: 'true'
               LDAP_TLS_VERIFY_CLIENT: 'never'
             probes:
@@ -102,13 +120,21 @@ spec:
         storageClass: longhorn
         globalMounts:
           - path: /etc/ldap/slapd.d
-      certs:
+      certs-src:
         type: secret
         name: openldap-tls
         globalMounts:
-          - path: /container/service/slapd/assets/certs
-      bootstrap:
+          - path: /certs-src
+      ldif-src:
         type: configMap
         name: openldap-bootstrap-ldif
+        globalMounts:
+          - path: /ldif-src
+      certs:
+        type: emptyDir
+        globalMounts:
+          - path: /container/service/slapd/assets/certs
+      bootstrap:
+        type: emptyDir
         globalMounts:
           - path: /container/service/slapd/assets/config/bootstrap/ldif/custom
