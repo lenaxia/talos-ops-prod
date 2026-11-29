@@ -121,15 +121,15 @@ spec:
         name: openldap-tls
         globalMounts:
           - path: /container/services/openldap/assets/certs
-    # app-template cannot set pod subdomain; the bootstrap requires
-    # hostname -f to match one of the replication hosts
-    postRenderers:
-      - kustomize:
-          patches:
-            - target:
-                kind: StatefulSet
-                name: openldap
-              patch: |-
-                - op: add
-                  path: /spec/template/spec/subdomain
-                  value: openldap-headless
+  # app-template cannot set pod subdomain; the bootstrap requires
+  # hostname -f to match one of the replication hosts
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: StatefulSet
+              name: openldap
+            patch: |-
+              - op: add
+                path: /spec/template/spec/subdomain
+                value: openldap-headless
