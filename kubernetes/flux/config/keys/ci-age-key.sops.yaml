@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: ci-age-key
+    namespace: flux-system
+stringData:
+    age.agekey: ENC[AES256_GCM,data:n+81AkvW5yZqTOg5THFO9cTs60fvP8m6Ye0WrR7H+RyRpUwLy2ibGLjgwE0Vp1XlR8g1YjyRWCKR+HQPbbyK9ZiyH4gOHiUGZDE=,iv:2F2A9WZbGQsaGkOQ59GMsmsu6/Q1a5lTnr2c/eP2NVM=,tag:DQD+7JCtNo/tSxmke4zxsQ==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSA5NnBkdkJ1aFVqcm82KzBL
+            THpmOFlOM2k4dGxRMjQreGZzSTQ2a1Vieml3CnBZWTEvd01hRFlMcVQ5NzBWWDgx
+            QWlPY0tKcmFvTllwaDIrdTBiVnRMT0EKLS0tIEtBZENncWFyelZpQVE3Z281RHRC
+            djEraC9tVVBjZ3RTdlVlQ1NHUFZLQ1UKsokF7d8fz70atG0gEXKlE/APngucgkOV
+            dDDYTpyPoYo5y+RgJmM2O79993VYKpxBWjf0vfdjkClUfDHQpIGxAQ==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1utxeqjnj4umskc0t935w2k69kjv957llta9shqfezw4ys4pf5vjstunn00
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-11-29T16:59:07Z"
+    mac: ENC[AES256_GCM,data:wINwMtKaJhqzFnVncV8LPXnDhrANWoqLP4rLEKBumKBXf0Ex019HZMwP+1GVsIdr695nfWYrC06srtJS5KPrjTdHjanCWq1/QB4xtr8gj3rTTFi2DUDAb8BGKfExMHbS9VMzVk1WKEnXtMjsllhyyVXAAzHA6v4gN5emjFQGdaA=,iv:RIVKtFSsJu62H05xdc/06kO5WfLF0uwdqyGjZw+nCqk=,tag:/gLbLNuHaU8XRQcPfiV4aQ==,type:str]
+    version: 3.13.3

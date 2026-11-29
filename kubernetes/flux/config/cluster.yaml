@@ -31,7 +31,7 @@ spec:
   decryption:
     provider: sops
     secretRef:
-      name: sops-age
+      name: talos-age-key
   postBuild:
     substituteFrom:
       - kind: ConfigMap

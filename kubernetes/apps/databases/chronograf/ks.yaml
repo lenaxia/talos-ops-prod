@@ -6,6 +6,7 @@ metadata:
   name: cluster-databases-chronograf
   namespace: flux-system
   labels:
+    sops.home.arpa/scope: databases
     substitution.flux.home.arpa/enabled: "true"
 spec:
   dependsOn:
