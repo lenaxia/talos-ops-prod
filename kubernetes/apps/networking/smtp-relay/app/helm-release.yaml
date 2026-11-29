@@ -1,0 +1,125 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app smtp-relay
+  namespace: networking
+spec:
+  releaseName: *app
+  chart:
+    spec:
+      chart: app-template
+      version: 5.3.0
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+      interval: 10m
+  interval: 6m
+  install:
+    createNamespace: true
+    remediation:
+      retries: 5
+  upgrade:
+    remediation:
+      retries: 5
+  values:
+    defaultPodOptions:
+      nodeSelector:
+        node-role.kubernetes.io/worker: 'true'
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 568
+        runAsGroup: 568
+        fsGroup: 568
+    controllers:
+      main:
+        strategy: Recreate
+        containers:
+          main:
+            image:
+              repository: docker.io/axllent/mailpit
+              tag: v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+              pullPolicy: IfNotPresent
+            env:
+              # SMTP listener: internal 587, accept-any auth (NetworkPolicy is
+              # the real boundary — only allowlisted app pods can reach it).
+              MP_SMTP_BIND_ADDR: '0.0.0.0:587'
+              MP_SMTP_AUTH_ACCEPT_ANY: 'true'
+              MP_SMTP_AUTH_ALLOW_INSECURE: 'true'
+              MP_SMTP_DISABLE_RDNS: 'true'
+              MP_SMTP_MAX_RECIPIENTS: '10'
+              # plan 07 initial sender policy: only family-domain recipients
+              # until personal domains are approved at cutover
+              MP_SMTP_ALLOWED_RECIPIENTS: '@${SECRET_DEV_DOMAIN}$'
+              # Web UI / API / metrics: ClusterIP only, no ingress
+              MP_UI_BIND_ADDR: '0.0.0.0:8025'
+              MP_ENABLE_PROMETHEUS: 'true'
+              # Persistent queue; prune by age — password-reset tokens must
+              # not rest in the store longer than they are valid
+              MP_DATABASE: /data/mailpit.db
+              MP_MAX_MESSAGES: '200'
+              MP_MAX_AGE: 24h
+              MP_DISABLE_VERSION_CHECK: 'true'
+            envFrom:
+              # Upstream relay config (plan 07): all keys empty = relay disabled.
+              # Cutover: set MP_SMTP_RELAY_HOST/PORT/USERNAME/PASSWORD (+AUTH,
+              # STARTTLS) with the ROTATED provider credential via the blind
+              # set-value helper, then add MP_SMTP_RELAY_ALL: 'true' here.
+              - secretRef:
+                  name: smtp-relay-upstream
+            probes:
+              startup:
+                enabled: true
+                spec:
+                  tcpSocket:
+                    port: 587
+                  failureThreshold: 30
+                  periodSeconds: 5
+              readiness:
+                enabled: true
+                spec:
+                  httpGet:
+                    path: /
+                    port: 8025
+                  periodSeconds: 10
+              liveness:
+                enabled: true
+                spec:
+                  tcpSocket:
+                    port: 587
+                  periodSeconds: 30
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ['ALL']
+            resources:
+              requests:
+                cpu: 25m
+                memory: 128Mi
+              limits:
+                cpu: 500m
+                memory: 256Mi
+    service:
+      main:
+        controller: main
+        type: ClusterIP
+        ports:
+          http:
+            port: 8025
+          smtp:
+            port: 587
+    persistence:
+      data:
+        type: persistentVolumeClaim
+        accessMode: ReadWriteOnce
+        size: 5Gi
+        storageClass: longhorn
+        globalMounts:
+          - path: /data
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp

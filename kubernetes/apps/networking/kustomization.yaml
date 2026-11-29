@@ -7,5 +7,6 @@ resources:
   - ./authelia/ks.yaml
   - ./cloudflare-ddns/ks.yaml
   - ./webfinger/ks.yaml
+  - ./smtp-relay/ks.yaml
   - ./external-dns/ks.yaml
   - ./dnslb/ks.yaml
