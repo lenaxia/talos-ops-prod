@@ -81,6 +81,9 @@ spec:
               LDAP_REMOVE_CONFIG_AFTER_SETUP: 'false'
               LDAP_TLS_ENFORCE: 'true'
               LDAP_TLS_VERIFY_CLIENT: 'never'
+              # seeded DH params: skips the ~5min openssl dhparam run on
+              # every fresh start and keeps restarts deterministic
+              LDAP_SEED_INTERNAL_LDAP_TLS_DH_PARAM_FILE: '/seeds/dhparam.pem'
               # plan 02 §1: syncrepl pair (mirror mode, multi-master)
               LDAP_REPLICATION: 'true'
               # osixia parses this as a python2bash array (complex-bash-env).
@@ -138,6 +141,11 @@ spec:
         storageClass: longhorn
         globalMounts:
           - path: /etc/ldap/slapd.d
+      dhparam-src:
+        type: configMap
+        name: openldap-dhparam
+        globalMounts:
+          - path: /seeds
       certs-src:
         type: secret
         name: openldap-tls
