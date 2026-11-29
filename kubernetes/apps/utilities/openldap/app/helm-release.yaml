@@ -121,8 +121,10 @@ spec:
         name: openldap-tls
         globalMounts:
           - path: /container/services/openldap/assets/certs
-  # app-template cannot set pod subdomain; the bootstrap requires
-  # hostname -f to match one of the replication hosts
+  # k8s 1.35 derives pod subdomain from spec.serviceName (it overrides any
+  # template subdomain), and the osixia v2 bootstrap requires hostname -f to
+  # match one of OPENLDAP_BOOTSTRAP_REPLICATION_HOSTS. Point serviceName at
+  # the shared headless service so pod FQDNs resolve via pod DNS.
   postRenderers:
     - kustomize:
         patches:
@@ -131,5 +133,5 @@ spec:
               name: openldap
             patch: |-
               - op: add
-                path: /spec/template/spec/subdomain
+                path: /spec/serviceName
                 value: openldap-headless
