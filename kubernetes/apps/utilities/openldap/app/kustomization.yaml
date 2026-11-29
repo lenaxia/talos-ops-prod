@@ -6,5 +6,6 @@ namespace: utilities
 resources:
   - secret.sops.yaml
   - helm-release.yaml
+  - helm-release-replica.yaml
   - certificate.yaml
   - headless-service.yaml

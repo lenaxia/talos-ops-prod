@@ -6,8 +6,11 @@ metadata:
   namespace: utilities
 spec:
   clusterIP: None
+  # shared marker label on both the openldap (primary) and openldap-replica
+  # HelmRelease pods — gives both StatefulSets stable pod DNS
   selector:
-    app.kubernetes.io/name: openldap
+    ldap.thekao.family/directory: 'true'
+  publishNotReadyAddresses: true
   ports:
     - name: ldaps
       port: 636
