@@ -33,9 +33,15 @@ spec:
                 value: false
   values:
     image:
-      repository: docker.io/authelia/authelia
-      tag: 4.39.13
+      # same fork build as the primary (cached in-cluster, pulls via
+      # ghcr-secret; upstream docker.io pulls kept missing the install
+      # window). The fork's LDAP password-modify patch is irrelevant here.
+      registry: ghcr.io
+      repository: lenaxia/authelia
+      tag: 4.39.20-userbound
       pullPolicy: IfNotPresent
+      pullSecrets:
+        - ghcr-secret
 
     service:
       type: ClusterIP
