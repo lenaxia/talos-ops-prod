@@ -60,6 +60,15 @@ spec:
     accessLog:
       enabled: true
       format: json
+      # plan 03: never retain request headers/cookies in logs (headers are
+      # only logged when explicitly configured; this pins that to 'drop')
+      fields:
+        headers:
+          defaultMode: drop
+          names:
+            Authorization: redact
+            Cookie: redact
+            Set-Cookie: redact
 
     experimental:
       plugins: 
@@ -117,10 +126,12 @@ spec:
             enabled: true
             options: "default"
         forwardedHeaders:
+          # plan 03: trust only Cloudflare (public entrypoint) and the Cilium
+          # pod network (internal proxy hops). Direct LAN clients carry no
+          # X-Forwarded-For, so removing the private supernets only stops
+          # header spoofing, not legitimate access.
           trustedIPs:
-            - 10.0.0.0/8
-            - 192.168.0.0/16
-            - 172.16.0.0/12
+            - 10.69.0.0/16
             - 103.21.244.0/22
             - 103.22.200.0/22
             - 103.31.4.0/22
