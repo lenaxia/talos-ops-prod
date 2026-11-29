@@ -321,8 +321,9 @@ spec:
       enabled: true
       # plan 04 §5: drop the secrets collector — KSM's job here is counts and
       # object state for the VMRule canaries, not Secret object metadata
-      # (the chart default list includes secrets).
-      resources:
+      # (the subchart's default collectors list includes secrets). Key is
+      # `collectors`, not `resources` (that one is container resources).
+      collectors:
         - certificatesigningrequests
         - configmaps
         - cronjobs
