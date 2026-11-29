@@ -1,17 +1,20 @@
-# Gitleaks configuration
-# https://github.com/getsops/gitleaks
-
+# gitleaks configuration — used by the pre-commit hook and the Gitleaks workflow.
+# Extends the default ruleset; the allowlist below exists so SOPS-encrypted
+# material does not produce false positives. Anything that still triggers is
+# treated as a real leak (INV-1: no plaintext secret in Git).
 [extend]
-# Extend the default ruleset
 useDefault = true
 
+[[rules]]
+id = "age-secret-key"
+description = "Age private key (SOPS master key material)"
+regex = '''AGE-SECRET-KEY-[0-9A-Za-z]{58}'''
+keywords = ["AGE-SECRET-KEY"]
+
 [allowlist]
-description = "Global allowlist"
-regexTarget = "line"
-regexes = [
-    # SOPS-encrypted values are safe — they start with ENC[AES256_GCM
-    '''ENC\[AES256_GCM''',
-    # AGE encrypted file headers/footers
-    '''-----BEGIN AGE ENCRYPTED FILE-----''',
-    '''-----END AGE ENCRYPTED FILE-----''',
+description = "SOPS files are ciphertext by construction (encrypted_regex: data/stringData); scan artifacts"
+paths = [
+  '''\.sops\.yaml$''',
+  '''\.sops\.yml$''',
+  '''gitleaks-report''',
 ]
