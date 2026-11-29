@@ -3,13 +3,13 @@
 # the network layer that removes both incident write primitives (runner SA
 # token, Grafana datasource proxy) regardless of RBAC state.
 #
-# Implemented as an ALLOW-list: this cluster's Cilium build rendered but did
-# not enforce egressDeny verdicts (verified by socket tests 2026-11-29),
-# while allow-list semantics enforce correctly. Also, node IPs classify as
-# the `world` entity here (no kvstore remote-node identity), so `world`
-# cannot be allowed wholesale — external egress is expressed as
-# 0.0.0.0/0 except the node subnet and the kubernetes service VIP, which
-# blocks both API paths (VIP pre-DNAT, node:6443 post-DNAT).
+# Allow-list only, pure CIDR semantics — two dead ends documented first:
+# 1) egressDeny verdicts render but are not enforced by this Cilium build;
+# 2) node IPs classify under the `cluster` entity, so entity allows cannot
+#    distinguish pods from nodes. The working form: 0.0.0.0/0 except the
+#    node subnet and the kubernetes service VIP — covering the API both
+#    pre-DNAT (VIP) and post-DNAT (node:6443). Pods, other service VIPs,
+#    and the internet remain reachable.
 #
 # Controller-bearing namespaces are excluded (flux-system, kube-system,
 # databases, monitoring, networking, kyverno, llmsafespaces,
@@ -31,14 +31,8 @@ spec:
           - gaming
           - fission
   egress:
-    - toEntities:
-        - cluster
-        - init
     - toCIDRSet:
         - cidr: 0.0.0.0/0
           except:
             - 192.168.3.0/24
             - 10.96.0.1/32
-        - cidr: "::/0"
-          except:
-            - fd00:10:96::1/128
