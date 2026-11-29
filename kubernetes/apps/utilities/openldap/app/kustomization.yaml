@@ -8,4 +8,3 @@ resources:
   - helm-release.yaml
   - certificate.yaml
   - headless-service.yaml
-  - bootstrap-ldif.yaml
