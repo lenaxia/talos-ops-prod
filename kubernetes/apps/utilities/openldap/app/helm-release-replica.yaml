@@ -112,13 +112,13 @@ spec:
         name: openldap-tls
         globalMounts:
           - path: /container/services/openldap/assets/certs
-    postRenderers:
-      - kustomize:
-          patches:
-            - target:
-                kind: StatefulSet
-                name: openldap-replica
-              patch: |-
-                - op: add
-                  path: /spec/template/spec/subdomain
-                  value: openldap-headless
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: StatefulSet
+              name: openldap-replica
+            patch: |-
+              - op: add
+                path: /spec/template/spec/subdomain
+                value: openldap-headless
