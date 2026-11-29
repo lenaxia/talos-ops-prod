@@ -4,5 +4,7 @@ kind: Namespace
 metadata:
   name: media 
   labels:
-    kustomize.toolkit.fluxcd.io/prune: disabled
     kao.family/db-secret-sync: "true"
+    kustomize.toolkit.fluxcd.io/prune: disabled
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
