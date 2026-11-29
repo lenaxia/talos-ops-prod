@@ -8,6 +8,7 @@ resources:
   #- delete-cpu-limits.yaml
   - enforce-default-resource-limits.yaml
   - snapshot-cronjob-controller.yaml
+  - restrict-db-secret-sync-label.yaml
   - sync-postgres-secrets.yaml
   - sync-redis-secrets.yaml
   - sync-mariadb-secrets.yaml
