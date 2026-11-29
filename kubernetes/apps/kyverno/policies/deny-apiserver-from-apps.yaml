@@ -1,0 +1,36 @@
+---
+# plan 04 §3A: block pod-to-apiserver from namespaces with no controllers.
+# This is the network layer that removes both incident write primitives
+# (runner SA token, Grafana datasource proxy) regardless of RBAC state.
+# Controller-bearing namespaces are excluded (flux-system, kube-system,
+# databases, monitoring, networking, kyverno, llmsafespaces,
+# actions-runner-system, storage, cert-manager, longhorn-system).
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: deny-apiserver-from-apps
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: io.kubernetes.pod.namespace
+        operator: In
+        values:
+          - home
+          - media
+          - default
+          - utilities
+          - gaming
+          - fission
+  egressDeny:
+    - toCIDR:
+        - 192.168.3.0/24
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    - toCIDR:
+        - 10.96.0.1/32
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

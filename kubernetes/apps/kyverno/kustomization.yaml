@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - ./namespace.yaml
   - ./ks.yaml
+  - ./rbac-audit/ks.yaml
