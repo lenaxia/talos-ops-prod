@@ -7,6 +7,5 @@ resources:
   - secret.sops.yaml
   - helm-release.yaml
   - helm-release-replica.yaml
-  - dhparam-configmap.yaml
   - certificate.yaml
   - headless-service.yaml

@@ -2,7 +2,7 @@
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
-  name: &appname openldap
+  name: openldap
   namespace: utilities
 spec:
   interval: 5m
@@ -27,88 +27,64 @@ spec:
       main:
         type: statefulset
         strategy: RollingUpdate
-        # NOTE: no reloader annotation — it fires on the secret's resourceVersion
-        # bump during fresh installs, killing osixia's first-start mid-bootstrap
-        # (the retry aborts on "already exists"). Rotate credentials manually +
-        # restart on the rare secret change.
-        # 2026-11-29 (plan 02 §1): primary of a replicating pair. app-template
-        # 5.3 renders static PVCs, so the read replica is a SECOND HelmRelease
-        # (openldap-replica) — each single-replica StatefulSet gets its own
-        # volume and stable pod DNS via the shared headless service. The
-        # ClusterIP `openldap` service selects only these pods = primary
-        # (read/write). Writes must never target the replica.
+        # plan 02 §1: syncrepl pair (multi-provider / mirror mode), member 1.
+        # Writes to either member replicate to the other; see
+        # openldap-replica HR for the second member.
         replicas: 1
-        initContainers:
-          setup:
-            # osixia/ssl-tools expects ldap.crt/ldap.key/ca.crt in its certs
-            # dir and self-generates a demo pair otherwise. Copy from the
-            # read-only secret/configMap mounts into writable emptyDirs,
-            # renaming to the expected filenames. Must run before the main
-            # container's startup scripts.
-            image:
-              repository: docker.io/osixia/openldap
-              tag: 1.5.0@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28
-              pullPolicy: IfNotPresent
-            command:
-              - sh
-              - -c
-              - |
-                set -e
-                cp /certs-src/tls.crt /container/service/slapd/assets/certs/ldap.crt
-                cp /certs-src/tls.key /container/service/slapd/assets/certs/ldap.key
-                cp /certs-src/ca.crt /container/service/slapd/assets/certs/ca.crt
         containers:
           main:
             image:
+              # osixia v2 (OpenLDAP 2.6): deterministic env-driven bootstrap,
+              # no cn=config replication, dedicated cn=replicator account,
+              # mirror-mode syncrepl. v1 (1.5.0) config-DB replication
+              # corrupted cn=config on restart — see worklog 1377.
               repository: docker.io/osixia/openldap
-              tag: 1.5.0@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28
+              tag: 2.6.15@sha256:b804ae8b3f3e50be7315916e929ad7b21897a2f7eb3a482096967f509c61d264
               pullPolicy: IfNotPresent
             envFrom:
               - secretRef:
-                  name: *appname
+                  name: openldap
             env:
-              LDAP_ORGANISATION: 'TheKao Family'
-              LDAP_DOMAIN: 'kao.family'
-              # rfc2307bis: posixGroup with member (Synology-compatible) so
-              # Authelia's existing groups_filter matches unchanged
-              LDAP_RFC2307BIS_SCHEMA: 'true'
-              # plan 01: no anonymous bind, no readonly user
-              LDAP_ALLOW_ANON_BINDING: 'false'
-              LDAP_READONLY_USER: 'false'
-              # The post-bootstrap cleanup removes assets/config, which now
-              # contains an emptyDir mount point — keep it (harmless; first
-              # start idempotency is handled by the state marker).
-              LDAP_REMOVE_CONFIG_AFTER_SETUP: 'false'
-              LDAP_TLS_ENFORCE: 'true'
-              LDAP_TLS_VERIFY_CLIENT: 'never'
-              # seeded DH params: skips the ~5min openssl dhparam run on
-              # every fresh start and keeps restarts deterministic
-              LDAP_SEED_INTERNAL_LDAP_TLS_DH_PARAM_FILE: '/seeds/dhparam.pem'
-              # plan 02 §1: syncrepl pair (mirror mode, multi-master)
-              LDAP_REPLICATION: 'true'
-              # osixia parses this as a python2bash array (complex-bash-env).
-              # ldap:// (not ldaps://) because the chart template hardcodes
-              # starttls=critical; LDAP_TLS_ENFORCE still requires TLS.
-              LDAP_REPLICATION_HOSTS: "#PYTHON2BASH:['ldap://openldap-0.openldap-headless.utilities.svc.cluster.local','ldap://openldap-replica-0.openldap-headless.utilities.svc.cluster.local']"
+              OPENLDAP_BOOTSTRAP_ORGANIZATION: 'TheKao Family'
+              OPENLDAP_BOOTSTRAP_SUFFIX: 'dc=kao,dc=family'
+              # advertise this pod's FQDN so replication endpoints match
+              OPENLDAP_URLS: 'ldapi:/// ldap://openldap-0.openldap-headless.utilities.svc.cluster.local:3890 ldaps://openldap-0.openldap-headless.utilities.svc.cluster.local:6360'
+              # TLS: cert-manager secret mounted at the image's default cert
+              # path (tls.crt/tls.key/ca.crt) — no DH params needed (2.6/TLS1.3)
+              OPENLDAP_BOOTSTRAP_TLS: 'true'
+              OPENLDAP_BOOTSTRAP_TLS_REQUIRED: 'true'
+              OPENLDAP_BOOTSTRAP_TLS_VERIFY_CLIENT: 'never'
+              # DIT shape: ou=people + ou=groups created at bootstrap
+              OPENLDAP_BOOTSTRAP_DATA_TREE: 'true'
+              OPENLDAP_BOOTSTRAP_DATA_TREE_USERS_DN: 'ou=people,dc=kao,dc=family'
+              OPENLDAP_BOOTSTRAP_DATA_TREE_GROUPS_DN: 'ou=groups,dc=kao,dc=family'
+              # overlays: keep rfc2307bis groups consistent
+              OPENLDAP_BOOTSTRAP_MEMBEROF: 'true'
+              OPENLDAP_BOOTSTRAP_REFINT: 'true'
+              # replication (same list, same order on both members)
+              OPENLDAP_BOOTSTRAP_REPLICATION: 'true'
+              OPENLDAP_BOOTSTRAP_REPLICATION_HOSTS: 'ldap://openldap-0.openldap-headless.utilities.svc.cluster.local:3890 ldap://openldap-replica-0.openldap-headless.utilities.svc.cluster.local:3890'
+              OPENLDAP_BOOTSTRAP_REPLICATION_TLS: 'true'
+              OPENLDAP_BOOTSTRAP_REPLICATION_MEMBEROF: 'true'
             probes:
               startup:
                 enabled: true
                 spec:
                   tcpSocket:
-                    port: 636
+                    port: 6360
                   failureThreshold: 60
                   periodSeconds: 5
               readiness:
                 enabled: true
                 spec:
                   tcpSocket:
-                    port: 636
+                    port: 6360
                   periodSeconds: 10
               liveness:
                 enabled: true
                 spec:
                   tcpSocket:
-                    port: 389
+                    port: 3890
                   periodSeconds: 30
             resources:
               requests:
@@ -122,10 +98,9 @@ spec:
         controller: main
         type: ClusterIP
         ports:
-          ldap:
-            port: 389
           ldaps:
             port: 636
+            targetPort: 6360
     persistence:
       data:
         type: persistentVolumeClaim
@@ -133,29 +108,28 @@ spec:
         size: 1Gi
         storageClass: longhorn
         globalMounts:
-          - path: /var/lib/ldap
+          - path: /var/lib/openldap/openldap-data
       config:
         type: persistentVolumeClaim
         accessMode: ReadWriteOnce
         size: 1Gi
         storageClass: longhorn
         globalMounts:
-          - path: /etc/ldap/slapd.d
-      dhparam-src:
-        type: configMap
-        name: openldap-dhparam
-        globalMounts:
-          - path: /seeds
-      certs-src:
+          - path: /etc/openldap/slapd.d
+      certs:
         type: secret
         name: openldap-tls
         globalMounts:
-          - path: /certs-src
-      certs:
-        type: emptyDir
-        globalMounts:
-          - path: /container/service/slapd/assets/certs
-      bootstrap:
-        type: emptyDir
-        globalMounts:
-          - path: /container/service/slapd/assets/config/bootstrap/ldif/custom
+          - path: /container/services/openldap/assets/certs
+    # app-template cannot set pod subdomain; the bootstrap requires
+    # hostname -f to match one of the replication hosts
+    postRenderers:
+      - kustomize:
+          patches:
+            - target:
+                kind: StatefulSet
+                name: openldap
+              patch: |-
+                - op: add
+                  path: /spec/template/spec/subdomain
+                  value: openldap-headless

@@ -4,6 +4,8 @@ kind: Service
 metadata:
   name: openldap-headless
   namespace: utilities
+  labels:
+    app.kubernetes.io/name: openldap
 spec:
   clusterIP: None
   # shared marker label on both the openldap (primary) and openldap-replica
@@ -12,6 +14,10 @@ spec:
     ldap.thekao.family/directory: 'true'
   publishNotReadyAddresses: true
   ports:
+    # replication STARTTLS endpoint (syncrepl providers use this port)
+    - name: ldap
+      port: 3890
+      targetPort: 3890
     - name: ldaps
       port: 636
-      targetPort: 636
+      targetPort: 6360
