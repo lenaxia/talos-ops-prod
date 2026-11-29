@@ -6,8 +6,6 @@ metadata:
 spec:
   template:
     spec:
-      # 2026-11-29 (plan 02): authelia never talks to the Kubernetes API.
-      automountServiceAccountToken: false
       initContainers:
         name: init-db
         image: ghcr.io/onedr0p/postgres-init:17.4

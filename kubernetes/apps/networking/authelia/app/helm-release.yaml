@@ -38,6 +38,13 @@ spec:
               - op: add
                 path: /metadata/labels/cilium.io~1l2-ip-pool
                 value: reserved
+          - target:
+              kind: Deployment
+              name: authelia
+            patch: |
+              - op: add
+                path: /spec/template/spec/automountServiceAccountToken
+                value: false
   values:
     image:
       registry: ghcr.io
