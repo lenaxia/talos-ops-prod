@@ -1,0 +1,90 @@
+# Plan 02 §8 — critical-path alerting. Only metrics verified present in
+# VictoriaMetrics are used (kube-state-metrics + traefik). CNPG exporter
+# metrics are NOT scraped (podMonitor not picked up by vmagent), so
+# Postgres state is derived from pod readiness. Alert routing to actual
+# notifications is pending the SMTP relay credential (plan 07) — until
+# then these fire in Grafana/Alertmanager only.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: critical-services
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: critical-services-alerts
+spec:
+  groups:
+    - name: plan02.critical-services
+      interval: 30s
+      rules:
+        - alert: AutheliaReplicasLow
+          expr: kube_deployment_status_replicas_available{namespace="networking",deployment="authelia"} < 2
+          for: 1m
+          labels:
+            severity: warning
+            component: sso
+          annotations:
+            summary: "Authelia has {{ $value }} ready replica(s), want >= 2 of 3"
+        - alert: AutheliaBreakGlassDown
+          expr: kube_deployment_status_replicas_available{namespace="networking",deployment="authelia-bg"} < 1
+          for: 5m
+          labels:
+            severity: warning
+            component: sso
+          annotations:
+            summary: "Break-glass Authelia is down — recovery path degraded"
+        - alert: ValkeySessionStoreDown
+          expr: sum(kube_pod_container_status_ready{namespace="databases",pod=~"valkey-[0-9]+.*"} == 1) < 1
+          for: 2m
+          labels:
+            severity: warning
+            component: sso
+          annotations:
+            summary: "Valkey session store pod not ready — logins will fail"
+        - alert: PostgresQuorumAtRisk
+          expr: sum(kube_pod_container_status_ready{namespace="databases",pod=~"defaultpg-[0-9]+.*"} == 1) < 2
+          for: 2m
+          labels:
+            severity: critical
+            component: database
+          annotations:
+            summary: "defaultpg has {{ $value }} ready instance(s) — one more loss loses the primary"
+        - alert: PostgresClusterDown
+          expr: sum(kube_pod_container_status_ready{namespace="databases",pod=~"defaultpg-[0-9]+.*"} == 1) < 1
+          for: 1m
+          labels:
+            severity: critical
+            component: database
+          annotations:
+            summary: "defaultpg has no ready instances — SSO storage down"
+        - alert: OpenLDAPDirectoryDown
+          expr: sum(kube_pod_container_status_ready{namespace="utilities",pod=~"openldap-[0-9]+.*"} == 1) < 1
+          for: 2m
+          labels:
+            severity: critical
+            component: identity
+          annotations:
+            summary: "In-cluster OpenLDAP has no ready pods — identity backend down"
+        - alert: KopiaBackupServerDown
+          expr: sum(kube_pod_container_status_ready{namespace="storage",pod=~"kopia-.*"} == 1) < 1
+          for: 5m
+          labels:
+            severity: warning
+            component: backups
+          annotations:
+            summary: "Kopia server down (2026-11-29: crash-looped 4.5h unnoticed — this alert is the fix)"
+        - alert: TraefikToAuthelia5xx
+          expr: sum(rate(traefik_service_requests_total{service=~".*authelia.*",code=~"5.."}[5m])) > 0.1
+          for: 5m
+          labels:
+            severity: warning
+            component: sso
+          annotations:
+            summary: "Traefik is seeing 5xx from Authelia services"
+        - alert: NamespaceWithoutPodsLong
+          # cheap generic canary: critical namespaces that went silent
+          expr: sum(kube_pod_status_phase{namespace=~"networking|databases|utilities|storage",phase="Running"}) by (namespace) < 1
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Namespace {{ $labels.namespace }} has no Running pods"

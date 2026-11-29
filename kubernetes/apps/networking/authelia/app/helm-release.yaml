@@ -45,6 +45,44 @@ spec:
               - op: add
                 path: /spec/template/spec/automountServiceAccountToken
                 value: false
+          # plan 02 §2: topology spread + resources + required anti-affinity
+          # (chart 0.11.6 has no native keys for these)
+          - target:
+              kind: Deployment
+              name: authelia
+            patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: authelia
+              spec:
+                template:
+                  spec:
+                    topologySpreadConstraints:
+                      - maxSkew: 1
+                        topologyKey: kubernetes.io/hostname
+                        whenUnsatisfiable: ScheduleAnyway
+                        labelSelector:
+                          matchLabels:
+                            app.kubernetes.io/instance: authelia
+                    affinity:
+                      podAntiAffinity:
+                        requiredDuringSchedulingIgnoredDuringExecution:
+                          - labelSelector:
+                              matchExpressions:
+                                - key: app.kubernetes.io/instance
+                                  operator: In
+                                  values: [authelia]
+                            topologyKey: kubernetes.io/hostname
+                    containers:
+                      - name: authelia
+                        resources:
+                          requests:
+                            cpu: 100m
+                            memory: 256Mi
+                          limits:
+                            cpu: "1"
+                            memory: 512Mi
   values:
     image:
       registry: ghcr.io
