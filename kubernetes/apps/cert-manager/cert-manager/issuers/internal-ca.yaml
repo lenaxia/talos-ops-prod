@@ -1,0 +1,38 @@
+---
+# Internal CA (plan 01 §4): cert-manager-maintained root used for in-cluster
+# service TLS (OpenLDAP LDAPS first). LetsEncrypt stays the public issuer.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned-bootstrap
+  namespace: cert-manager
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: internal-root-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: TheKao Internal Root CA
+  secretName: internal-root-ca
+  duration: 87600h
+  renewBefore: 7200h
+  privateKey:
+    rotationPolicy: Never
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: selfsigned-bootstrap
+    kind: ClusterIssuer
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: internal-ca
+  namespace: cert-manager
+spec:
+  ca:
+    secretName: internal-root-ca
