@@ -63,6 +63,9 @@ spec:
             env:
               LDAP_ORGANISATION: 'TheKao Family'
               LDAP_DOMAIN: 'kao.family'
+              # rfc2307bis: posixGroup with member (Synology-compatible) so
+              # Authelia's existing groups_filter matches unchanged
+              LDAP_RFC2307BIS_SCHEMA: 'true'
               # plan 01: no anonymous bind, no readonly user
               LDAP_ALLOW_ANON_BINDING: 'false'
               LDAP_READONLY_USER: 'false'
