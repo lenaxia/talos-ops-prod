@@ -4,5 +4,6 @@ namespace: monitoring
 resources:
   - secret.sops.yaml
   - helm-release.yaml
+  - rbac.yaml
   - dashboard-gokore-logs.yaml
   - dashboard-traefik-official.yaml

@@ -22,6 +22,12 @@ spec:
     remediation:
       retries: 12
   values:
+    rbac:
+      # 2026-11-29 (plan 04): chart RBAC disabled — the chart's ClusterRole
+      # grants cluster-wide Secret reads the dashboard sidecar never uses
+      # (it watches ConfigMaps only, searchNamespace: ALL). rbac.yaml in this
+      # kustomization provides the trimmed replacement (configmaps only).
+      create: false
     replicas: 3
     resources:
       requests:
