@@ -1,0 +1,85 @@
+# One-shot migration job (2026-11-29 run: 20 users, 20 groups, 127 memberships).
+# Idempotent-ish: re-runs skip existing entries. NOT registered in the app
+# kustomization on purpose — apply manually if it must run again.
+# Requires the nas-bind secret (Synology bind credentials, live-created).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ldap-migrate
+  namespace: utilities
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: migrate
+          image: docker.io/osixia/openldap:1.5.0@sha256:18742e9c449c9c1afe129d3f2f3ee15fb34cc43e5f940a20f3399728f41d7c28
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              OL="ldaps://openldap.utilities.svc.cluster.local:636"
+              NAS="ldap://192.168.0.120"
+              ADMDN="cn=admin,dc=kao,dc=family"
+              export LDAPTLS_CACERT=/seed/certs/ca.crt
+              A="-x -D $ADMDN -w $LDAP_ADMIN_PASSWORD"
+              N="-x -D uid=autheliauser,cn=users,dc=kao,dc=family -w $NAS_BIND_PASS -H $NAS"
+              STRIP="/^objectClass: (apple-|samba|syno)/d"
+
+              ensure_ou() {
+                ldapsearch $A -H $OL -b "$1" -s base >/dev/null 2>&1 && return 0
+                printf 'dn: %s\nobjectClass: organizationalRole\ncn: %s\n' "$1" "$2" | ldapadd $A -H $OL
+              }
+              ensure_ou "cn=users,dc=kao,dc=family" users
+              ensure_ou "cn=groups,dc=kao,dc=family" groups
+              ensure_ou "cn=services,dc=kao,dc=family" services
+              ldapdelete $A -H $OL "cn=atomic-test,cn=services,dc=kao,dc=family" 2>/dev/null || true
+              echo "OUs ready"
+
+              echo "=== NAS export: users ==="
+              timeout 45 ldapsearch -l 30 -o ldif-wrap=no -LLL $N -b 'cn=users,dc=kao,dc=family' \
+                '(objectClass=posixAccount)' \
+                dn objectClass uid cn sn displayName mail gidNumber uidNumber homeDirectory loginShell \
+                > /tmp/users.raw 2>/tmp/nas.err || { echo "NAS search failed"; head -2 /tmp/nas.err; exit 1; }
+              awk 'BEGIN{RS=""; FS="\n"} $1 !~ /^dn: uid=(autheliauser|readonly),/ {print $0 "\n"}' /tmp/users.raw \
+                | sed -E "$STRIP" > /tmp/users.ldif
+              echo "users to import: $(grep -c '^dn:' /tmp/users.ldif)"
+
+              echo "=== import users ==="
+              ldapadd -c $A -H $OL -f /tmp/users.ldif > /tmp/uimp.log 2>&1 || true
+              echo "added: $(grep -c '^adding new entry' /tmp/uimp.log) / failures: $(grep -c '^ldap_add:' /tmp/uimp.log)"
+              grep -m3 "^ldap_add:" /tmp/uimp.log || true
+
+              echo "=== NAS export: groups ==="
+              timeout 45 ldapsearch -l 30 -o ldif-wrap=no -LLL $N -b 'cn=groups,dc=kao,dc=family' \
+                '(objectClass=posixGroup)' \
+                dn objectClass cn description gidNumber member \
+                > /tmp/groups.raw
+              sed -E "$STRIP" /tmp/groups.raw | sed -E "/^objectClass: top$/a objectClass: groupOfNames" > /tmp/groups.ldif
+              echo "groups to import: $(grep -c '^dn:' /tmp/groups.ldif), membership lines: $(grep -c '^member:' /tmp/groups.ldif)"
+
+              echo "=== import groups ==="
+              ldapadd -c $A -H $OL -f /tmp/groups.ldif > /tmp/gimp.log 2>&1 || true
+              echo "added: $(grep -c '^adding new entry' /tmp/gimp.log) / failures: $(grep -c '^ldap_add:' /tmp/gimp.log)"
+              grep -m3 "^ldap_add:" /tmp/gimp.log || true
+
+              echo "=== live tree ==="
+              echo "users:   $(ldapsearch $A -H $OL -o ldif-wrap=no -LLL -b 'cn=users,dc=kao,dc=family' '(objectClass=posixAccount)' dn 2>/dev/null | grep -c '^dn:')"
+              echo "groups:  $(ldapsearch $A -H $OL -o ldif-wrap=no -LLL -b 'cn=groups,dc=kao,dc=family' '(objectClass=posixGroup)' dn 2>/dev/null | grep -c '^dn:')"
+              echo "members: $(ldapsearch $A -H $OL -o ldif-wrap=no -LLL -b 'cn=groups,dc=kao,dc=family' '(objectClass=posixGroup)' member 2>/dev/null | grep -c '^member:')"
+          envFrom:
+            - secretRef:
+                name: openldap
+            - secretRef:
+                name: nas-bind
+          volumeMounts:
+            - name: certs
+              mountPath: /seed/certs
+              readOnly: true
+      volumes:
+        - name: certs
+          secret:
+            secretName: openldap-tls
