@@ -42,7 +42,7 @@ spec:
               tag: v1.14.0@sha256:802faf210cc94df7ee9e368a6da239b0f7d5c2c2b5ba1c5f34c2d57a6c035ba5
               pullPolicy: IfNotPresent
               pullSecrets:
-                - name: ghcr-lenaxia
+                - ghcr-lenaxia
             env:
               # Plain internal listener; the NetworkPolicy is the boundary.
               # allowed_nets empty = any source (policy-restricted).
