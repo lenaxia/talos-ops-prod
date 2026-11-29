@@ -22,6 +22,8 @@ spec:
       namespace: actions-runner-system
     template:
       spec:
+        # 2026-11-29 (plan 04, runner isolation): never mount the runner SA token.
+        automountServiceAccountToken: false
         affinity:
           nodeAffinity:
             requiredDuringSchedulingIgnoredDuringExecution:
@@ -45,7 +47,7 @@ spec:
               - /home/runner/run.sh
             env:
               - name: ACTIONS_RUNNER_REQUIRE_JOB_CONTAINER
-                value: "false"
+                value: "true"
               # Force clean checkout on every job — prevents stale cached files
               # from persisting on the ReadWriteOnce work volume between runs.
               - name: ACTIONS_RUNNER_CLEAN_WORKSPACE

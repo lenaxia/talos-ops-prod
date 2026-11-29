@@ -22,11 +22,13 @@ spec:
       namespace: actions-runner-system
     template:
       spec:
-        # Mount the runner pod's SA token so helm/kubectl can auth to the API.
-        # ARC kubernetes-mode pods don't automount the token by default (they're
-        # designed for container jobs, not API access). The e2e-live workflow
-        # needs API access to deploy Helm releases into gokore-ci.
-        automountServiceAccountToken: true
+        # 2026-11-29 (plan 04, runner isolation): do NOT mount the runner pod's
+        # SA token. The chart's kube-mode Role still grants pods/exec and
+        # Secret verbs, but without the mounted token no runner process can
+        # authenticate to the API to use them. The e2e-live workflow must use
+        # a dedicated projected token scoped to gokore-ci when runners are
+        # revived — do not flip this back to true.
+        automountServiceAccountToken: false
         affinity:
           nodeAffinity:
             requiredDuringSchedulingIgnoredDuringExecution:
@@ -50,7 +52,7 @@ spec:
               - /home/runner/run.sh
             env:
               - name: ACTIONS_RUNNER_REQUIRE_JOB_CONTAINER
-                value: "false"
+                value: "true"
               # Force clean checkout on every job — prevents stale cached files
               # from persisting on the ReadWriteOnce work volume between runs.
               - name: ACTIONS_RUNNER_CLEAN_WORKSPACE
