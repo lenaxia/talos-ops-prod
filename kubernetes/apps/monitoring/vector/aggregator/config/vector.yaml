@@ -65,10 +65,21 @@ transforms:
       m = replace(m, r'gh[pousr]_[A-Za-z0-9]{20,}', "[REDACTED-GITHUB]")
       m = replace(m, r'AGE-SECRET-KEY-1[A-Za-z0-9]{40,}', "[REDACTED-AGE-KEY]")
       m = replace(m, r'\$argon2(id|i|d)\$[^\s"\']+', "[REDACTED-HASH]")
+      # full PEM private-key block, incl. JSON-escaped (\n) forms; orphan
+      # body lines logged separately remain an accepted gap
+      m = replace(m, r'-----BEGIN [A-Z ]*PRIVATE KEY-----[A-Za-z0-9+/=\\n\r\s]{0,2200}?-----END [A-Z ]*PRIVATE KEY-----', "[REDACTED-PRIVATE-KEY]")
+      m = replace(m, r'AKIA[0-9A-Z]{16}', "[REDACTED-AWS-KEY]")
+      m = replace(m, r'AIza[0-9A-Za-z_-]{35}', "[REDACTED-GOOGLE-KEY]")
+      m = replace(m, r'tskey-[a-z]+-[A-Za-z0-9]{20,}', "[REDACTED-TAILSCALE-KEY]")
+      m = replace(m, r'https://hooks\.slack\.com/services/[A-Za-z0-9/_-]{20,}', "[REDACTED-SLACK-WEBHOOK]")
+      m = replace(m, r'https://discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]{30,}', "[REDACTED-DISCORD-WEBHOOK]")
+      # BWS machine tokens / id.secret provider keys
+      m = replace(m, r'\b[0-9a-f-]{36}\.[A-Za-z0-9+/=]{20,}\b', "[REDACTED-IDSECRET]")
       m = replace(m, r'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{5,}', "[REDACTED-JWT]")
       m = replace(m, r'(?i)bearer\s+[A-Za-z0-9\-._~+/]{16,}', "[REDACTED-BEARER]")
       m = replace(m, r'(?i)https?://[^\s:@/]+:[^\s@/]+@', "[REDACTED-URLAUTH]")
-      m = replace(m, r'(?i)\b(password|passwd|secret|token|api[_-]?key|client[_-]?secret|admin[_-]?token)s?\s*[:=]\s*("[^"]{6,}"|[^\s,;"\']{6,})', "[REDACTED-SECRET]")
+      # KEY=VALUE and JSON "KEY": "VALUE" credential dumps
+      m = replace(m, r'(?i)\b(password|passwd|secret|token|api[_-]?key|client[_-]?secret|admin[_-]?token|credential|passphrase)s?\b["\']?\s*[:=]\s*["\']?[^\s,;"\'}]{6,}', "[REDACTED-SECRET]")
       .message = m
 
   journald_redact:
@@ -84,10 +95,21 @@ transforms:
       m = replace(m, r'gh[pousr]_[A-Za-z0-9]{20,}', "[REDACTED-GITHUB]")
       m = replace(m, r'AGE-SECRET-KEY-1[A-Za-z0-9]{40,}', "[REDACTED-AGE-KEY]")
       m = replace(m, r'\$argon2(id|i|d)\$[^\s"\']+', "[REDACTED-HASH]")
+      # full PEM private-key block, incl. JSON-escaped (\n) forms; orphan
+      # body lines logged separately remain an accepted gap
+      m = replace(m, r'-----BEGIN [A-Z ]*PRIVATE KEY-----[A-Za-z0-9+/=\\n\r\s]{0,2200}?-----END [A-Z ]*PRIVATE KEY-----', "[REDACTED-PRIVATE-KEY]")
+      m = replace(m, r'AKIA[0-9A-Z]{16}', "[REDACTED-AWS-KEY]")
+      m = replace(m, r'AIza[0-9A-Za-z_-]{35}', "[REDACTED-GOOGLE-KEY]")
+      m = replace(m, r'tskey-[a-z]+-[A-Za-z0-9]{20,}', "[REDACTED-TAILSCALE-KEY]")
+      m = replace(m, r'https://hooks\.slack\.com/services/[A-Za-z0-9/_-]{20,}', "[REDACTED-SLACK-WEBHOOK]")
+      m = replace(m, r'https://discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]{30,}', "[REDACTED-DISCORD-WEBHOOK]")
+      # BWS machine tokens / id.secret provider keys
+      m = replace(m, r'\b[0-9a-f-]{36}\.[A-Za-z0-9+/=]{20,}\b', "[REDACTED-IDSECRET]")
       m = replace(m, r'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{5,}', "[REDACTED-JWT]")
       m = replace(m, r'(?i)bearer\s+[A-Za-z0-9\-._~+/]{16,}', "[REDACTED-BEARER]")
       m = replace(m, r'(?i)https?://[^\s:@/]+:[^\s@/]+@', "[REDACTED-URLAUTH]")
-      m = replace(m, r'(?i)\b(password|passwd|secret|token|api[_-]?key|client[_-]?secret|admin[_-]?token)s?\s*[:=]\s*("[^"]{6,}"|[^\s,;"\']{6,})', "[REDACTED-SECRET]")
+      # KEY=VALUE and JSON "KEY": "VALUE" credential dumps
+      m = replace(m, r'(?i)\b(password|passwd|secret|token|api[_-]?key|client[_-]?secret|admin[_-]?token|credential|passphrase)s?\b["\']?\s*[:=]\s*["\']?[^\s,;"\'}]{6,}', "[REDACTED-SECRET]")
       .message = m
 
 

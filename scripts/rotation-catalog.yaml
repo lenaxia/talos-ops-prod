@@ -24,10 +24,10 @@ secrets:
   oidc-overseerr:    {handler: oidc, params: {client-id: overseerr}}
   oidc-seerr:        {handler: oidc, params: {client-id: seerr}}
   oidc-komga:        {handler: oidc, params: {client-id: komga}}
-  oidc-linkwarden:   {handler: oidc, params: {client-id: linkwarden}}
+  oidc-linkwarden:   {handler: oidc, params: {client-id: linkwarden, bws-key: oidc-linkwarden-client-secret}}
   oidc-litellm:      {handler: oidc, params: {client-id: litellm, bws-key: oidc-litellm-client-secret}}
   oidc-dawarich:     {handler: oidc, params: {client-id: dawarich}}
-  oidc-immich:       {handler: oidc, params: {client-id: immich}}
+  oidc-immich:       {handler: oidc, params: {client-id: immich, bws-key: oidc-immich-client-secret}}
   oidc-opengist:     {handler: oidc, params: {client-id: opengist}}
   oidc-mealie:       {handler: oidc, params: {client-id: mealie, bws-key: oidc-mealie-client-secret}}
   oidc-llmsafespaces: {handler: oidc, params: {client-id: llmsafespaces}}
@@ -64,3 +64,6 @@ secrets:
   tinyrsvp-aws-smtp-password: {handler: manual, params: {ref: "eso/bws section", bws-key: tinyrsvp-aws-smtp-password}, description: AWS SES SMTP password consumed by tinyrsvp (pair with tinyrsvp-aws-smtp-username)}
   outline-smtp-username: {handler: manual, params: {ref: "eso/bws section", bws-key: outline-smtp-username}, description: SMTP username consumed by outline direct-send (interim until relay cutover, plan 07)}
   outline-smtp-password: {handler: manual, params: {ref: "eso/bws section", bws-key: outline-smtp-password}, description: SMTP password consumed by outline direct-send (pair with outline-smtp-username)}
+  cert-manager-cloudflare-token: {handler: manual, params: {ref: "eso/bws section", bws-key: cert-manager-cloudflare-token}, description: Cloudflare DNS-01 token (main zone) for letsencrypt-production issuer — Zone.DNS:Edit scoped, rotate in Cloudflare dashboard then update BWS}
+  cert-manager-cloudflare-safespaces-token: {handler: manual, params: {ref: "eso/bws section", bws-key: cert-manager-cloudflare-safespaces-token}, description: Cloudflare DNS-01 token (safespaces zone) for letsencrypt-production issuer}
+  simplefin-token: {handler: manual, params: {ref: "eso/bws section", bws-key: simplefin-token}, description: SimpleFin bridged-app token consumed by firefly-importer}

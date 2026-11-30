@@ -83,7 +83,7 @@ spec:
               SIMPLEFIN_TOKEN:
                 valueFrom:
                   secretKeyRef:
-                    name: *app
+                    name: firefly-importer-simplefin
                     key: SIMPLEFIN_TOKEN
             resources:
               requests:

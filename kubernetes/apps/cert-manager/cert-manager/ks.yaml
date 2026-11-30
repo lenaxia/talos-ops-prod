@@ -26,6 +26,7 @@ metadata:
 spec:
   dependsOn:
     - name: cert-manager
+    - name: cluster-flux-system-external-secrets-config
   targetNamespace: cert-manager
   commonMetadata:
     labels:
