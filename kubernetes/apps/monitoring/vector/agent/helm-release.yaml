@@ -35,8 +35,11 @@ spec:
         containers:
           main:
             ports:
-              - name: metrics
+              - name: api
                 containerPort: 8686
+                protocol: TCP
+              - name: metrics
+                containerPort: 9598
                 protocol: TCP
             image:
               repository: docker.io/timberio/vector
