@@ -136,16 +136,25 @@ point — exactly correct), static tables exact. Drill cluster + PVC destroyed.
 but never added, and no schedule — now backed up (schedule offset 14:30 UTC).
 ragpg is a documented exception (rebuildable embeddings cache).
 
-**Kopia: restore verified, COVERAGE ROTTED — follow-up task.** Snapshot restore
-works (jellyfin config: 32 files restored, checksums intact). But the freshness
-audit shows only 19 of 43 sources back up daily. 24 stale, including RUNNING
-apps: jellyfin (11mo), esphome (11mo), forgejo (10mo), babybuddy (3.5y!),
-seaweedfs-meta (2mo), komga-media (4mo), nzbget (1mo), hajimari/games-on-whales
-(1-2mo), kicad/node-red/tabbyapi/hortusfox (months-years). Others are likely
-decommissioned leftovers to purge (linkwarden, calibre, ersatztv, fmd2-test,
-radarr/sonarr/overseerr-if-replaced). FOLLOW-UP: per-app verdict pass —
-re-enroll live apps in kopia, purge dead sources. Until then the kopia safety
-net covers roughly half the app-data surface.
+**Kopia: restore verified; coverage model corrected (NOT "coverage rotted").**
+Snapshot restore works (jellyfin config: 32 files, checksums intact). Architecture
+understood on inspection: enrollment is OPT-IN per PVC via Kyverno generate policy
+`snapshot-cronjob-controller` — it creates a `<ns>-<pvc>-snap` CronJob (nightly
+12:00 UTC + random delay, fsfreeze -> kopia snap create -> repo on NFS NAS).
+24 CronJobs exist and 19 sources were fresh yesterday; successful runs are
+invisible by design (successfulJobsHistoryLimit=0). "Stale" sources are therefore
+mostly INTENTIONAL non-backup volumes (media blobs, models, caches, test volumes,
+decommissioned apps) — not a defect. Real anomalies for the follow-up pass:
+(a) sources with a live CronJob but no fresh snapshot — hajimari (~1mo), nzbget
+(~1mo), sonarr/overseerr-volume/fmd2-test (11mo): jobs fired today per
+lastScheduleTime but produced no repo snapshot — under investigation (manual
+sonarr job launched; verify outcome);
+(b) running apps with NO CronJob at all — jellyfin both paths (11mo), esphome
+(11mo), forgejo (10mo), babybuddy (3.5y), seaweedfs-meta (2mo), kicad/node-red/
+tabbyapi/hortusfox/games-on-whales (months): either intentionally excluded or the
+policy trigger never matched them — per-app verdict needed (enroll or document);
+(c) dead sources to purge from the repo catalog (linkwarden, calibre, ersatztv,
+node-red-if-dead).
 
 **Operator note:** relay SES credential still pending (email alert delivery
 test-verified to the relay; real delivery starts with set-relay-upstream.sh).
