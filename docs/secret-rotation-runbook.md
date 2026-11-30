@@ -88,6 +88,38 @@ Repo password change requires `kopia repository change-password` in the
 kopia pod (format blob backup first — see the kopia-restore runbook),
 then update `storage/kopia-server`'s sops secret.
 
+## ESO/BWS-managed (plan 05 Phase 3)
+
+Source of truth is Bitwarden Secrets Manager; External Secrets Operator
+(ClusterSecretStore `bws`, 30m refresh) syncs the in-cluster Secret and
+Reloader restarts annotated consumers. Git never carries these values.
+
+| BWS key | Consumers | Rotation |
+|---|---|---|
+| `vaultwarden-admin-token` | vaultwarden (utilities) | one-sided: `scripts/rotate-secret.sh vaultwarden-admin` |
+| `pushover-user-key` | cloudflare-ddns (networking) + victoria-metrics alertmanager (monitoring) — shared | manual: rotate in Pushover dashboard, then update BWS |
+| `pushover-prod-token` | same pair, same keys | manual: as above |
+| `cloudflare-ddns-token` | cloudflare-ddns (networking) | manual: rotate in Cloudflare dashboard (Zone.DNS:Edit on the ddns zones), then update BWS |
+
+Rotate a one-sided BWS secret:
+
+```bash
+scripts/rotate-secret.sh <identifier>          # catalog: handler=bws
+```
+
+Update a BWS value by hand (e.g. after a provider-side rotation):
+
+```bash
+export BWS_ACCESS_TOKEN="$(cat ~/.config/bws/bws-talos-ops-prod.token)"
+bws secret list --output table                 # find the secret ID (names only)
+bws secret edit <SECRET_ID> --key <KEY> --value <VALUE> --output none
+```
+
+`--output none` matters: the edit response echoes the new value otherwise.
+ESO picks the change up within 30m; force it with
+`kubectl annotate externalsecret -n <ns> <name>
+force-sync=$(date +%s) --overwrite` if you need it sooner.
+
 ## Age keys
 
 Add-then-remove, one scope at a time — plan 05 §1B. Never rotate all

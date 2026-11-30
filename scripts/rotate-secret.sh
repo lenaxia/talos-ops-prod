@@ -29,6 +29,9 @@ if h == "oidc":
 elif h == "random":
     cmd = [f"{reldir}/rotate-random.sh", p["file"], p["key"], p["ks"], str(p.get("length", 48))]
     if dry: print(f"DRY-RUN: would run: {' '.join(cmd)}"); sys.exit(0)
+elif h == "bws":
+    cmd = [f"{reldir}/rotate-bws.sh", p["bws-key"], str(p.get("length", 48))]
+    if dry: print(f"DRY-RUN: would run: {' '.join(cmd)}"); sys.exit(0)
 elif h == "manual":
     print(f"manual procedure — see docs/secret-rotation-runbook.md ({p.get('ref','')})"); sys.exit(0)
 else:
@@ -66,7 +69,7 @@ case "${1:-}" in
 import sys, yaml
 for name, e in yaml.safe_load(open(sys.argv[1]))["secrets"].items():
     p = e.get("params", {})
-    extra = p.get("client-id") or p.get("key") or p.get("ref") or ""
+    extra = p.get("client-id") or p.get("key") or p.get("bws-key") or p.get("ref") or ""
     print(f"  {name:28s} {e['handler']:7s} {extra}")
 EOF
     ;;
