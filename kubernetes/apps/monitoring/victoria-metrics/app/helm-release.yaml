@@ -319,10 +319,6 @@ spec:
         nodeSelector:
           node-role.kubernetes.io/worker: "true"
         retentionPeriod: 30d
-        # log deletion API (security purges: leaked-credential entries —
-        # 1377 continuation 13). Requires -deleteData enabled.
-        deleteData:
-          enabled: true
         # Sized from observed 7d peak (~3.2GiB) — see vmsingle note.
         resources:
           requests:
