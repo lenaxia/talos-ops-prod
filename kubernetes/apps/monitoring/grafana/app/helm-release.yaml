@@ -44,12 +44,12 @@ spec:
       GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP: true
     envValueFrom:
       # GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET overrides the (now-absent)
-      # auth.generic_oauth.client_secret ini key — see externalsecret.yaml
+      # auth.generic_oauth.client_secret ini key — see externalsecret.yaml.
+      # NOTE grafana chart semantics: the value IS the valueFrom body.
       GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
-        valueFrom:
-          secretKeyRef:
-            name: grafana-oidc
-            key: CLIENT_SECRET
+        secretKeyRef:
+          name: grafana-oidc
+          key: CLIENT_SECRET
     envFromSecret: *app
     admin:
       existingSecret: grafana-admin-creds
