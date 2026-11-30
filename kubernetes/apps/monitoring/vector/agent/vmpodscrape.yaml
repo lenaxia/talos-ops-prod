@@ -2,7 +2,7 @@
 # plan 04 §6: scrape the vector-agent api /metrics endpoint — carries the
 # sops_agekey_unexpected_reads_total counter built from apiserver audit
 # events (alert: SopsAgeKeyRead in monitoring/alerts).
-apiVersion: operator.victoriametrics.com/v1
+apiVersion: operator.victoriametrics.com/v1beta1
 kind: VMPodScrape
 metadata:
   name: vector-agent
