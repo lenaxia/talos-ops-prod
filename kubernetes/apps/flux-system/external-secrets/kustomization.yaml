@@ -6,5 +6,3 @@ resources:
   - helm-release.yaml
   - certificate.yaml
   - secret-token.sops.yaml
-  - cluster-secret-store.yaml
-  - pilot-externalsecret.yaml

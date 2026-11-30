@@ -4,4 +4,5 @@ kind: Kustomization
 resources:
   - ./namespace.yaml
   - ./external-secrets/ks.yaml
+  - ./external-secrets/config/ks.yaml
   - ./webhooks/ks.yaml
