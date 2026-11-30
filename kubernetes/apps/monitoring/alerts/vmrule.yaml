@@ -80,7 +80,7 @@ spec:
         - alert: LogRedactionFailure
           # plan 04: the logredaction-canary pod emits every secret shape;
           # the aggregator counts survivors of its own redaction here.
-          expr: sum(increase(logredaction_canary_total{failed="true"}[10m])) > 0
+          expr: sum(increase(logredaction_canary_failures_total[10m])) > 0
           labels:
             severity: critical
             component: security
@@ -90,7 +90,7 @@ spec:
         - alert: LogRedactionCanarySilent
           # a silent canary blinds the failure alert — this fires when the
           # canary pod or the whole log pipeline stops delivering
-          expr: (sum(increase(logredaction_canary_total[30m])) or vector(0)) == 0
+          expr: (sum(increase(logredaction_canary_ok_total[30m])) or vector(0)) == 0
           for: 10m
           labels:
             severity: warning

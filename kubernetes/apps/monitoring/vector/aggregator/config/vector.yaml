@@ -105,21 +105,34 @@ transforms:
       m = to_string(.message) ?? ""
       if !starts_with(m, "logredaction-canary") { abort }
       . = {
-        "message": "log redaction canary seen",
+        "message": if contains(m, "RDCTCANARY") { "log redaction canary FAILED - plaintext survived" } else { "log redaction canary ok" },
         "event_type": "log_redaction_canary",
-        "count": 1,
-        "failed": contains(m, "RDCTCANARY")
+        "count": 1
       }
-  redaction_canary_metric:
+  # split ok/fail into separate counters (label templating on booleans
+  # does not interpolate — two series is robust)
+  redaction_canary_route:
+    type: route
+    inputs:
+      - redaction_canary_check
+    route:
+      fail: contains(string!(to_string(.message) ?? ""), "FAILED")
+  redaction_canary_fail_metric:
+    inputs:
+      - redaction_canary_route.fail
+    type: log_to_metric
+    metrics:
+      - type: counter
+        field: count
+        name: logredaction_canary_failures_total
+  redaction_canary_ok_metric:
     inputs:
       - redaction_canary_check
     type: log_to_metric
     metrics:
       - type: counter
         field: count
-        name: logredaction_canary_total
-        labels:
-          failed: "{{ failed }}"
+        name: logredaction_canary_ok_total
 
 #  opnsense_remap:
 #    type: remap
@@ -168,7 +181,8 @@ sinks:
   vector_metrics:
     type: prometheus_exporter
     inputs:
-      - redaction_canary_metric
+      - redaction_canary_fail_metric
+      - redaction_canary_ok_metric
     address: 0.0.0.0:9598
   # VictoriaLogs accepts the Elasticsearch bulk API at /insert/elasticsearch/
   # https://docs.victoriametrics.com/victorialogs/data-ingestion/vector/
