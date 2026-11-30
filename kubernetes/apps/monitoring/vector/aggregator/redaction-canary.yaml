@@ -31,7 +31,7 @@ spec:
             - -c
             - |
               # NOTE: every fake token ends in $C (unbraced) — shell expands
-              # it, flux postBuild substitution sees no ${VAR}, and the repo
+              # it, flux postBuild substitution sees no braced variable references, and the repo
               # holds no secret-shaped literal.
               C="RDCTCANARY"
               while true; do
