@@ -135,14 +135,27 @@ git commit -q -m "rotate(oidc): $CID client secret (scripts/rotate-oidc-secret.s
 git push -q origin "$(git rev-parse --abbrev-ref HEAD)"
 
 # 6. reconcile chain: cluster (applies cluster-secrets) -> authelia -> client
-CLIENT_APP_DIR=$(grep -rl "SECRET_${UPPER}_OAUTH_CLIENT_SECRET\b" kubernetes/apps/*/ --include='*.yaml' 2>/dev/null | grep -v authelia | head -1 | xargs dirname 2>/dev/null || true)
+# client ks: catalog param wins — grep can't see placeholders inside
+# encrypted sops files (komga's application.yml class)
+CLIENT_KS=$(python3 - "$REPO/scripts/rotation-catalog.yaml" "oidc-$CID" <<'PYEOF3'
+import sys, yaml
+e = (yaml.safe_load(open(sys.argv[1])).get("secrets") or {}).get(sys.argv[2]) or {}
+print((e.get("params") or {}).get("ks", ""), end="")
+PYEOF3
+)
+CLIENT_APP_DIR=""
+if [ -z "$CLIENT_KS" ]; then
+  CLIENT_APP_DIR=$(grep -rl "SECRET_${UPPER}_OAUTH_CLIENT_SECRET\b" kubernetes/apps/*/ --include='*.yaml' 2>/dev/null | grep -v authelia | head -1 | xargs dirname 2>/dev/null || true)
+fi
 APP_REL=${CLIENT_APP_DIR#"$REPO"/}
-CLIENT_KS=$("${KUBECTL[@]}" get ks -n flux-system -o json 2>/dev/null | python3 -c "
+if [ -z "$CLIENT_KS" ]; then
+  CLIENT_KS=$("${KUBECTL[@]}" get ks -n flux-system -o json 2>/dev/null | python3 -c "
 import json, sys
 rel = '$APP_REL'
 for k in json.load(sys.stdin)['items']:
     if rel and rel in (k['spec'].get('path') or ''):
         print(k['metadata']['name']); break")
+fi
 
 echo "reconciling: cluster-secrets -> authelia -> ${CLIENT_KS:-<client ks not found, reconcile manually>}"
 timeout 120 flux --kubeconfig "$REPO/kubeconfig" reconcile ks cluster -n flux-system --with-source >/dev/null

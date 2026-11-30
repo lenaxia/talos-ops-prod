@@ -23,7 +23,9 @@ secrets:
   oidc-outline:      {handler: oidc, params: {client-id: outline, bws-key: oidc-outline-client-secret}}
   oidc-overseerr:    {handler: oidc, params: {client-id: overseerr}}
   oidc-seerr:        {handler: oidc, params: {client-id: seerr}}
-  oidc-komga:        {handler: oidc, params: {client-id: komga}}
+  # ks: komga's ${SECRET_*} placeholder lives inside the ENCRYPTED sops
+  # file (application.yml) — grep-based client-ks detection can't see it
+  oidc-komga:        {handler: oidc, params: {client-id: komga, ks: cluster-media-komga}}
   oidc-litellm:      {handler: oidc, params: {client-id: litellm, bws-key: oidc-litellm-client-secret}}
   oidc-dawarich:     {handler: oidc, params: {client-id: dawarich}}
   oidc-immich:       {handler: oidc, params: {client-id: immich, bws-key: oidc-immich-client-secret}}
@@ -43,6 +45,19 @@ secrets:
     description: Vaultwarden admin panel token (BWS source of truth; ESO syncs, Reloader restarts)
 
   # --- Manual procedures (runbook sections) ---
+  # Classes learned 2026-11-30 (see docs/rotation-tool-runbook.md):
+  #   ks: param      — client reconcile target when the placeholder is
+  #                    inside an encrypted sops file (komga class; the
+  #                    app also needs the reloader annotation)
+  #   post: script   — per-app post-rotation hook for DB-stored configs
+  #   DB-stored cfg  — immich: oauth clientSecret lives in
+  #                    system_metadata system-config jsonb
+  #                    (jsonb_set {oauth,clientSecret}); env only seeds
+  #                    first setup — rotation REQUIRES the DB write
+  #   encrypted cols — outline: jwtSecret columns are
+  #                    aes-256-cbc(SECRET_KEY, JSON.stringify(v));
+  #                    rotating SECRET_KEY orphans them — regenerate via
+  #                    the app's own crypto (never NULL the column)
   kopia-repo-password: {handler: manual, params: {ref: "kopia section"}}
   authelia-storage-encryption: {handler: manual, params: {ref: "authelia keys section"}}
   cnpg-passwords: {handler: manual, params: {ref: "operator-generated section"}}
