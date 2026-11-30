@@ -321,7 +321,10 @@ spec:
         retentionPeriod: 30d
         # security purges: /delete API for leaked-credential log entries
         extraArgs:
-          delete.enable: true
+          # values MUST be strings — VLSingle CRD extraArgs is map[string]string;
+          # a bare bool breaks helm server-side apply (typed patch rejects it),
+          # same class as the vmagent promscrape.maxScrapeSize note below.
+          delete.enable: "true"
           vmalert.proxyURL: http://vmalert-victoria-metrics.monitoring.svc.cluster.local.:8080
         # Sized from observed 7d peak (~3.2GiB) — see vmsingle note.
         resources:
