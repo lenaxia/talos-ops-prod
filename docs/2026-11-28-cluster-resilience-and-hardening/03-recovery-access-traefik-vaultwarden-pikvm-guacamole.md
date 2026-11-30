@@ -2,6 +2,8 @@
 
 **Status 2026-11-30:** Remote-safe subset DONE — chain-critical-admin middleware attached to Vaultwarden, Traefik access-log redaction + forwardedHeaders scoped to Cloudflare/pod-network, Guacamole SSH key restricted by source. Remaining items are at-home (firewall zones, PiKVM, key rotation).
 
+**Correction 2026-11-30 (post-incident):** the initial application of plan 03 deployed `chain-critical-admin` as a *bare* `ipAllowList` and attached it to the *whole* vaultwarden ingress. Public-internet Bitwarden clients were 403-blocked on their server-recognition probes (`GET /api/config`, `POST /identity/accounts/prelogin`) and reported "this is not a recognized bitwarden server" — vaultwarden must be reachable from the public internet. Fixed: `chain-critical-admin` is now the full chain (rate-limit + secure-headers + ip-allow-admin, per spec below), vaultwarden's public routes use `chain-no-auth` (rate-limit + secure-headers, native auth), and only the `/admin` route carries the IP allowlist.
+
 **Goal:** guarantee that a password manager, remote desktop, PiKVM, and reverse-proxy admin functions remain usable when Authelia, Redis, PostgreSQL, or the NAS are unavailable—without creating a second set of passwords.
 
 ## Design decision
@@ -189,14 +191,26 @@ Keep:
 - Argon2 admin token
 - no public admin route
 
-Example Ingress annotations:
+Example Ingress annotations — public routes (native auth, no Authelia, no
+allowlist; must stay reachable from the public internet):
 
 ```yaml
 traefik.ingress.kubernetes.io/router.entrypoints: websecure
+traefik.ingress.kubernetes.io/router.middlewares: networking-chain-no-auth@kubernetescrd
+```
+
+The `/admin` route is a separate Ingress with the allowlist chain (and a
+router priority above the catch-all):
+
+```yaml
+traefik.ingress.kubernetes.io/router.entrypoints: websecure
+traefik.ingress.kubernetes.io/router.priority: "100"
 traefik.ingress.kubernetes.io/router.middlewares: networking-chain-critical-admin@kubernetescrd
 ```
 
-The admin API can additionally be protected by an IP allowlist.
+Do **not** attach `chain-critical-admin` (or any IP allowlist) to the
+catch-all route — it locks out public-internet clients (see post-incident
+correction above).
 
 ## Availability
 

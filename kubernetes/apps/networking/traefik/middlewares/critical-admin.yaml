@@ -1,15 +1,38 @@
 ---
-# plan 03: chain-critical-admin — for admin/recovery hosts that must stay
-# reachable when Authelia itself is down. No auth middleware; the boundary is
-# source-IP (LAN + Tailscale CGNAT). Not referenced by any ingress yet —
-# attach deliberately (e.g. break-glass portals, node dashboards).
+# plan 03: middlewares-ip-allow-admin — LAN + Tailscale CGNAT source boundary.
+# Component of chain-critical-admin. Attached directly to the vaultwarden
+# /admin route (admin API allowlist, plan 03 section B).
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
-  name: chain-critical-admin
+  name: middlewares-ip-allow-admin
   namespace: networking
 spec:
   ipAllowList:
     sourceRange:
       - 192.168.0.0/16
       - 100.64.0.0/10
+---
+# plan 03: chain-critical-admin — recovery-critical admin surfaces that
+# must not depend on Authelia. No auth middleware; the boundary is
+# source-IP (LAN + Tailscale CGNAT) and the application performs
+# authentication. Currently used by the vaultwarden /admin route only.
+#
+# 2026-11-30 incident: this name was deployed as a bare ipAllowList and
+# attached to the whole vaultwarden ingress, 403-blocking public-internet
+# Bitwarden clients on their server-recognition probes (GET /api/config,
+# POST /identity/accounts/prelogin) — clients reported "this is not a
+# recognized bitwarden server". Vaultwarden's public routes must stay
+# reachable from the internet (chain-no-auth, native auth); only /admin
+# is source-restricted.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: chain-critical-admin
+  namespace: networking
+spec:
+  chain:
+    middlewares:
+      - name: middlewares-rate-limit
+      - name: middlewares-secure-headers
+      - name: middlewares-ip-allow-admin
