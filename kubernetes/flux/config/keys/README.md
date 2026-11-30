@@ -36,10 +36,15 @@ Each file decrypts only with its own scope key (escrow). Then reconcile
 Flux; every Kustomization's `decryption.secretRef` points at one of these
 secrets.
 
-## Operator/escrow keys (at-home hardening, pending)
+## Operator/escrow keys (workstation)
 
-The five private keys (four scoped + the retired pre-split key) live in
-`~/.config/sops-age/` on the operator workstation. Planned escrow: move
-into Vaultwarden attachments / an encrypted offline copy, and shred the
-workstation copies after escrow is verified. Rotation procedure is
+The scoped private keys live in `~/.config/sops-age/` on the operator
+workstation. Each repo scope directory carries a `.envrc` that sets
+`SOPS_AGE_KEY_FILE` for that tree (this directory gets the concatenation
+of all four, since every file here uses its own key). The variables
+honor a `KORE_SOPS_KEY_<SCOPE>` override so a workstation can source
+keys from a secret manager (vault) instead of disk — the escrow plan:
+keys move to the vault, workstation copies get shredded after escrow is
+verified, and the vault becomes the only at-rest copy outside the
+self-encrypted files in this directory. Rotation procedure is
 add-then-remove, one scope at a time (plan 05 §1B).
