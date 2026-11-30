@@ -85,7 +85,9 @@ transforms:
       if (get(obj, ["resource"]) ?? "") != "secrets" { abort }
       verb = string!(get(p, ["verb"]) ?? "")
       if !includes(["get", "list"], verb) { abort }
-      code = int!(get(p, ["responseStatus", "code"]) ?? 0)
+      code_v = get(p, ["responseStatus", "code"]) ?? null
+      if code_v == null { abort }   # codeless stages cannot prove a 200
+      code = int!(code_v)
       if code != 200 { abort }
       user = string!(get(p, ["user", "username"]) ?? "anonymous")
       if starts_with(user, "system:node:") { abort }
