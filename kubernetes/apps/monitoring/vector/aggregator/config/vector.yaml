@@ -91,6 +91,36 @@ transforms:
       .message = m
 
 
+  # --- redaction canary check (parallel branch; abort drops only here) ---
+  # The logredaction-canary pod emits known secret-shaped strings; after
+  # the redaction block above they must all be gone. Any surviving
+  # RDCTCANARY plaintext = redaction failure. The canary_total counter
+  # also proves the canary+pipeline are alive (a silent canary would
+  # blind the failure alert).
+  redaction_canary_check:
+    type: remap
+    inputs:
+      - kubernetes_remap
+    source: |
+      m = to_string(.message) ?? ""
+      if !starts_with(m, "logredaction-canary") { abort }
+      . = {
+        "message": "log redaction canary seen",
+        "event_type": "log_redaction_canary",
+        "count": 1,
+        "failed": contains(m, "RDCTCANARY")
+      }
+  redaction_canary_metric:
+    inputs:
+      - redaction_canary_check
+    type: log_to_metric
+    metrics:
+      - type: counter
+        field: count
+        name: logredaction_canary_total
+        labels:
+          failed: "{{ failed }}"
+
 #  opnsense_remap:
 #    type: remap
 #    inputs:
@@ -134,6 +164,12 @@ transforms:
 #        })
 
 sinks:
+  # canary metrics (VMPodScrape target) — carries logredaction_canary_total
+  vector_metrics:
+    type: prometheus_exporter
+    inputs:
+      - redaction_canary_metric
+    address: 0.0.0.0:9598
   # VictoriaLogs accepts the Elasticsearch bulk API at /insert/elasticsearch/
   # https://docs.victoriametrics.com/victorialogs/data-ingestion/vector/
   journald:
