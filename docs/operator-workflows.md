@@ -82,7 +82,14 @@ curl -s 'localhost:18428/api/v1/query?query=ALERTS{alertstate="firing"}' | jq '.
 
 ## 5. Rotate a credential
 
-- **sops-held secret** → workflow 1 (edit + push).
+Full reference: docs/secret-rotation-runbook.md.
+
+- **Authelia OIDC client secret** → one command:
+  `scripts/rotate-oidc-secret.sh <client-id>` (generates, updates both
+  sides, pushes, reconciles).
+- **sops-held secret** → workflow 1 (edit + push). Pods using it via
+  env/envFrom restart automatically (Stakater Reloader + the central
+  `reloader-auto-annotate` Kyverno policy).
 - **operator-generated (CNPG/mariadb/redis)** → let the operator do it,
   or trigger it explicitly, e.g. CNPG: annotate the Cluster with
   `postgresql.cnpg.io/forceNewPassword: "true"`. Never hand-edit the
@@ -135,4 +142,5 @@ curl -s 'localhost:18428/api/v1/query?query=ALERTS{alertstate="firing"}' | jq '.
 | Change "didn't deploy" | `flux get ks -A` — did the source fetch? `git status` — did you push? |
 | helm upgrade stuck/failing on a stateful app | helm refuses upgrades while pods crashloop — fix or teardown+reinstall the HR (see 1377 lessons) |
 | `sops` can't decrypt | `echo $SOPS_AGE_KEY_FILE` (direnv loaded?), `bw status` (session alive?) |
-| Secret edited but app still has old value | app didn't reload the Secret — restart the deployment |
+| Secret edited but app still has old value | envFrom apps auto-restart via Reloader (policy live since 2026-11-30); volume mounts hot-reload — check `kubectl get pods` for a stuck rollout |
+| OIDC login fails after rotation | runbook: docs/secret-rotation-runbook.md — both sides (hash + plaintext) must reconcile |
