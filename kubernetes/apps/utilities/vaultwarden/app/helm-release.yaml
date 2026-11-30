@@ -82,8 +82,8 @@ spec:
           hajimari.io/group: Utilities
           cert-manager.io/cluster-issuer: letsencrypt-production
           traefik.ingress.kubernetes.io/router.entrypoints: websecure
-          traefik.ingress.kubernetes.io/router.middlewares: 
-            networking-chain-critical-admin@kubernetescrd
+          traefik.ingress.kubernetes.io/router.middlewares:
+            networking-chain-no-auth@kubernetescrd
         hosts:
           - host: &uri vault.${SECRET_DEV_DOMAIN}
             paths:
@@ -107,6 +107,29 @@ spec:
               - *uri
             secretName: *uri
         className: traefik
+      # plan 03: /admin is LAN + Tailscale only; public routes above stay
+      # internet-reachable (native auth). Higher priority than the / router.
+      admin:
+        enabled: true
+        className: traefik
+        annotations:
+          cert-manager.io/cluster-issuer: letsencrypt-production
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure
+          traefik.ingress.kubernetes.io/router.priority: "100"
+          traefik.ingress.kubernetes.io/router.middlewares:
+            networking-chain-critical-admin@kubernetescrd
+        hosts:
+          - host: *uri
+            paths:
+              - path: /admin
+                pathType: Prefix
+                service:
+                  identifier: main
+                  port: http
+        tls:
+          - hosts:
+              - *uri
+            secretName: *uri
 
     persistence:
       config:
