@@ -51,3 +51,11 @@ secrets:
   pushover-user-key: {handler: manual, params: {ref: "eso/bws section", bws-key: pushover-user-key}, description: Pushover user key — shared by cloudflare-ddns + victoria-metrics alertmanager}
   pushover-prod-token: {handler: manual, params: {ref: "eso/bws section", bws-key: pushover-prod-token}, description: Pushover API token — shared by cloudflare-ddns + victoria-metrics alertmanager}
   cloudflare-ddns-token: {handler: manual, params: {ref: "eso/bws section", bws-key: cloudflare-ddns-token}, description: Cloudflare API token (Zone.DNS:Edit on the ddns zones) — rotate in Cloudflare dashboard, then update BWS}
+  external-dns-cloudflare-token: {handler: manual, params: {ref: "eso/bws section", bws-key: external-dns-cloudflare-token}, description: Cloudflare API token (external-dns DNS sync scope) — rotate in Cloudflare dashboard, then update BWS}
+  litellm-openai-api-key: {handler: manual, params: {ref: "eso/bws section", bws-key: litellm-openai-api-key}, description: OpenAI provider key consumed by litellm}
+  litellm-deepseek-api-key: {handler: manual, params: {ref: "eso/bws section", bws-key: litellm-deepseek-api-key}, description: DeepSeek provider key consumed by litellm}
+  litellm-gcloud-api-key: {handler: manual, params: {ref: "eso/bws section", bws-key: litellm-gcloud-api-key}, description: Google Cloud API key consumed by litellm}
+  litellm-gcloud-cse-id: {handler: manual, params: {ref: "eso/bws section", bws-key: litellm-gcloud-cse-id}, description: Google CSE identifier (kept with its key pair; not sensitive alone)}
+  litellm-zai-api-key: {handler: manual, params: {ref: "eso/bws section", bws-key: litellm-zai-api-key}, description: Z.AI provider key consumed by litellm (GLM routes)}
+  litellm-slack-webhook-url: {handler: manual, params: {ref: "eso/bws section", bws-key: litellm-slack-webhook-url}, description: Slack incoming webhook consumed by litellm}
+  litellm-firefly-mcp-pat: {handler: manual, params: {ref: "eso/bws section", bws-key: litellm-firefly-mcp-pat}, description: Firefly III PAT consumed by litellm fireflyiii MCP server}

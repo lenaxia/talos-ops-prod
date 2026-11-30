@@ -37,7 +37,7 @@ spec:
       - name: CF_API_TOKEN
         valueFrom:
           secretKeyRef:
-            name: external-dns
+            name: external-dns-token
             key: CF_API_TOKEN
 
     policy: sync
