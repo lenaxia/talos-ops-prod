@@ -32,12 +32,12 @@ spec:
         strategy: RollingUpdate
         serviceAccount:
           identifier: vector-agent
-        ports:
-          metrics:
-            port: 8686
-            protocol: TCP
         containers:
           main:
+            ports:
+              metrics:
+                port: 8686
+                protocol: TCP
             image:
               repository: docker.io/timberio/vector
               tag: 0.59.0-debian
