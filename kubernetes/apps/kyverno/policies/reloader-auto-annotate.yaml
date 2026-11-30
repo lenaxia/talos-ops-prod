@@ -5,8 +5,7 @@
 # referenced ConfigMap/Secret changes (env/envFrom secrets never
 # hot-reload). Per-file chart annotation drifts — 9 of 50 envFrom users
 # were missing it when this policy was introduced.
-# Opt-out: label reloader.home.arpa/disabled: "true" on the workload, or
-# reloader.stakater.com/auto: "false" for per-workload control.
+# Opt-out: label reloader.home.arpa/disabled: "true" on the workload.
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
 metadata:
@@ -41,11 +40,6 @@ spec:
               selector:
                 matchLabels:
                   reloader.home.arpa/disabled: "true"
-      preconditions:
-        all:
-          - key: "{{ request.object.spec.template.metadata.annotations.\"reloader.stakater.com/auto\" || `empty` }}"
-            operator: NotIn
-            value: ["false"]
       mutate:
         patchStrategicMerge:
           spec:
