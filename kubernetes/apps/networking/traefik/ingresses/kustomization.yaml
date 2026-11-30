@@ -18,6 +18,7 @@ resources:
     #- omoikane-ldap.yaml
   - overseerr-oidc.yaml
   - overseerr-oidc2.yaml
+  - vaultwarden-admin.yaml
   - pikvm.yaml
   - unifi.yaml
   - seaweedfs-s3.yaml

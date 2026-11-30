@@ -200,7 +200,9 @@ traefik.ingress.kubernetes.io/router.middlewares: networking-chain-no-auth@kuber
 ```
 
 The `/admin` route is an IngressRoute with two source-based routers (see
-`utilities/vaultwarden/app/ingressroute-admin.yaml`):
+`networking/traefik/ingresses/vaultwarden-admin.yaml` — it lives in the
+networking namespace so middleware refs stay same-ns, reaching the backend
+through an ExternalName Service):
 
 - LAN / Tailscale (`ClientIP` match, priority 200) → `chain-critical-admin`
   (rate-limit + secure-headers + IP allowlist) — **no Authelia in the path**,
