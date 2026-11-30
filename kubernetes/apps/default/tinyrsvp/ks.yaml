@@ -5,6 +5,8 @@ metadata:
   name: cluster-default-tinyrsvp
   namespace: flux-system
 spec:
+  dependsOn:
+    - name: cluster-flux-system-external-secrets-config
   interval: 10m
   path: ./kubernetes/apps/default/tinyrsvp/app
   prune: true
