@@ -14,7 +14,22 @@
 # Lives in networking (not utilities) so the middleware refs are same-ns —
 # the CRD provider has allowCrossNamespace disabled. The backend is reached
 # via an ExternalName Service (seaweedfs-s3.yaml pattern;
-# allowexternalnameservices is enabled on both providers).
+# allowexternalnameservices is enabled on both providers). IngressRoute TLS
+# secrets are namespace-local, so a Certificate issues this host's cert into
+# networking alongside the chart-managed one in utilities.
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: vaultwarden-admin
+  namespace: networking
+spec:
+  secretName: vault.${SECRET_DEV_DOMAIN}
+  dnsNames:
+    - vault.${SECRET_DEV_DOMAIN}
+  issuerRef:
+    name: letsencrypt-production
+    kind: ClusterIssuer
 ---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
