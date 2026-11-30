@@ -36,4 +36,6 @@ spec:
         - name: vaultwarden
           port: 8080
   tls:
-    - secretName: vault.${SECRET_DEV_DOMAIN}
+    secretName: vault.${SECRET_DEV_DOMAIN}
+    domains:
+      - main: vault.${SECRET_DEV_DOMAIN}
