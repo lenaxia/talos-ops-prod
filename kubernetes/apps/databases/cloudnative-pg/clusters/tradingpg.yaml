@@ -44,7 +44,41 @@ spec:
       node-role.kubernetes.io/worker: "true"
   monitoring:
     enablePodMonitor: true
+  # plan 06: backups were intended from day one (see header) but the block
+  # was never added — the header comment promised "ScheduledBackup +
+  # barmanObjectStore block (see llmsafespacespg.yaml)". Added 2026-11-30
+  # after the restore drill exposed the gap (5 of 7 clusters had schedules).
+  backup:
+    barmanObjectStore:
+      wal:
+        compression: bzip2
+        maxParallel: 8
+      destinationPath: "s3://${S3_CNPG}/tradingpg16"
+      endpointURL: http://minio.storage.svc.cluster.local:9000
+      serverName: tradingpg-backup-v01
+      s3Credentials:
+        accessKeyId:
+          name: postgres-minio
+          key: MINIO_ACCESS_KEY
+        secretAccessKey:
+          name: postgres-minio
+          key: MINIO_SECRET_KEY
+        region:
+          name: postgres-minio
+          key: MINIO_REGION
   postgresql:
     parameters:
       max_connections: "50"
       shared_buffers: 128MB
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: tradingpg-scheduled-backup
+  namespace: databases
+spec:
+  # offset from the other clusters' 14:00-ish UTC schedule
+  schedule: "0 30 14 * * *"
+  backupOwnerReference: self
+  cluster:
+    name: tradingpg
