@@ -124,3 +124,28 @@ pushover-critical route it created is gone (v93 upgrade verified the route tree)
       alert visible (test by force-sync-failing one ES if desired)
 - [ ] vars-file Flux reconciliation clean (cluster-secrets Secret loses the
       removed keys; no consumer errors)
+
+## Same-day: backup restore drill (plan 06) — PASS with one systemic finding
+
+**CNPG (barman->minio): PASS.** Recovered llmsafespacespg from its 8h-old backup
+into a transient 1-instance drill cluster: bootstrap recovery job pulled base
+backup + WAL, cluster reached healthy state, DB list identical, largest table
+5.43M rows consistent (drill 20 rows behind live = app writes after the backup
+point — exactly correct), static tables exact. Drill cluster + PVC destroyed.
+**Gap found and fixed:** tradingpg had barmanObjectStore promised in its header
+but never added, and no schedule — now backed up (schedule offset 14:30 UTC).
+ragpg is a documented exception (rebuildable embeddings cache).
+
+**Kopia: restore verified, COVERAGE ROTTED — follow-up task.** Snapshot restore
+works (jellyfin config: 32 files restored, checksums intact). But the freshness
+audit shows only 19 of 43 sources back up daily. 24 stale, including RUNNING
+apps: jellyfin (11mo), esphome (11mo), forgejo (10mo), babybuddy (3.5y!),
+seaweedfs-meta (2mo), komga-media (4mo), nzbget (1mo), hajimari/games-on-whales
+(1-2mo), kicad/node-red/tabbyapi/hortusfox (months-years). Others are likely
+decommissioned leftovers to purge (linkwarden, calibre, ersatztv, fmd2-test,
+radarr/sonarr/overseerr-if-replaced). FOLLOW-UP: per-app verdict pass —
+re-enroll live apps in kopia, purge dead sources. Until then the kopia safety
+net covers roughly half the app-data surface.
+
+**Operator note:** relay SES credential still pending (email alert delivery
+test-verified to the relay; real delivery starts with set-relay-upstream.sh).
