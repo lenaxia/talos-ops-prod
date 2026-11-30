@@ -71,7 +71,8 @@ transforms:
         field: count
         name: sops_agekey_unexpected_reads_total
   # plan 04 §6 (secret-access alerting): successful get/list of ANY Secret by
-  # an identity outside the allowlist. kubelet (system:node:*) is excluded —
+  # an identity outside the allowlist. Allowlist additions are expected during
+  # onboarding of legit app controllers — verify the identity in VL first. kubelet (system:node:*) is excluded —
   # it projects envFrom/secretKeyRef for every pod; watch is excluded as
   # constant per-connection noise; only 200s count (denied probing of the
   # age keys is already covered by SopsAgeKeyRead, severity critical).
@@ -102,6 +103,7 @@ transforms:
         "system:serviceaccount:cert-manager:cert-manager-webhook",
         "system:serviceaccount:external-secrets:external-secrets",
         "system:serviceaccount:utilities:kubernetes-mcp",
+        "system:serviceaccount:llmsafespaces:llmsafespaces-controller",
         "system:serviceaccount:longhorn-system:longhorn-manager",
       ]
       if includes(allowed, user) { abort }
