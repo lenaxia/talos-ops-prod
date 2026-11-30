@@ -31,15 +31,15 @@ transforms:
     source: |
       p = parse_json!(string!(.message))
       obj = get(p, ["objectRef"]) ?? {}
-      name = string!(get(obj, ["name"]) ?? "")
-      verb = string!(get(p, ["verb"]) ?? "")
-      if !includes(["get", "list", "watch"], verb) { abort }
-      if (get(obj, ["resource"]) ?? "") != "secrets" { abort }
-      if (get(obj, ["namespace"]) ?? "") != "flux-system" { abort }
       # list/watch requests carry no objectRef.name — abort BEFORE string!
       # (unguarded null crashed the remap on every LIST, drop-spamming errors)
       name_v = get(obj, ["name"]) ?? null
       if name_v == null { abort }
+      name = string!(name_v)
+      verb = string!(get(p, ["verb"]) ?? "")
+      if !includes(["get", "list", "watch"], verb) { abort }
+      if (get(obj, ["resource"]) ?? "") != "secrets" { abort }
+      if (get(obj, ["namespace"]) ?? "") != "flux-system" { abort }
       if !ends_with(name, "age-key") { abort }
       user = string!(get(p, ["user", "username"]) ?? "anonymous")
       if user == "system:serviceaccount:flux-system:kustomize-controller" { abort }
