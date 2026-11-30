@@ -44,8 +44,8 @@ transforms:
         "verb": p.verb,
         "secret": name,
         "userAgent": p.userAgent ?? "",
-        "sourceIPs": p.sourceIPs ?? [],
-        "responseCode": p.responseStatus.code ?? 0,
+        "sourceIPs": get(p, ["sourceIPs"]) ?? [],
+        "responseCode": get(p, ["responseStatus", "code"]) ?? 0,
         "timestamp": p.requestReceivedTimestamp
       }
   audit_key_metric:
