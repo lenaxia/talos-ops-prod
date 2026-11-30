@@ -10,6 +10,7 @@ metadata:
 spec:
   dependsOn:
     - name: cluster-storage-longhorn
+    - name: cluster-flux-system-external-secrets-config
   path: ./kubernetes/apps/utilities/vaultwarden/app
   prune: true
   sourceRef:

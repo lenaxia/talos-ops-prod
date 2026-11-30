@@ -50,6 +50,11 @@ spec:
     alertmanager:
       enabled: true
       spec:
+        # ESO/BWS pushover secret (externalsecret.yaml) — VM operator mounts
+        # spec.secrets at /etc/vm/secrets/<name>/<key>; the alertmanager
+        # config below reads it via token_file/user_key_file.
+        secrets:
+          - victoria-metrics-pushover
         nodeSelector:
           node-role.kubernetes.io/worker: "true"
         # persist silences/nflog across restarts
@@ -97,8 +102,8 @@ spec:
           - name: "pushover"
             pushover_configs:
               - url_title: View in Alert Manager
-                token: "${SECRET_PUSHOVER_PROD_TOKEN}"
-                user_key: "${SECRET_PUSHOVER_USER_KEY}"
+                token_file: /etc/vm/secrets/victoria-metrics-pushover/PUSHOVER_TOKEN
+                user_key_file: /etc/vm/secrets/victoria-metrics-pushover/PUSHOVER_USER_KEY
                 send_resolved: true
                 html: true
                 sound: gamelan

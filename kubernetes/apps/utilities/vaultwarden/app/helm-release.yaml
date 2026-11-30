@@ -44,6 +44,8 @@ spec:
             envFrom:
               - secretRef:
                   name: &app vaultwarden
+              - secretRef:
+                  name: vaultwarden-admin
             env:
               DATA_FOLDER: config
               DOMAIN: https://vault.${SECRET_DEV_DOMAIN}

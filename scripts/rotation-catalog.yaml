@@ -8,6 +8,9 @@
 #              generated inside the authelia pod, operator blind)
 #   random  -> scripts/rotate-random.sh (one-sided sops secret: new random
 #              value via sops --set, push, reconcile)
+#   bws     -> scripts/rotate-bws.sh (one-sided ESO/BWS secret: new random
+#              value pushed to Bitwarden Secrets Manager; ESO syncs it,
+#              Reloader restarts consumers)
 #   manual  -> documented procedure in docs/secret-rotation-runbook.md
 secrets:
   # --- Authelia OIDC clients (generated from the authelia clients list) ---
@@ -29,18 +32,22 @@ secrets:
   oidc-mealie:       {handler: oidc, params: {client-id: mealie}}
   oidc-llmsafespaces: {handler: oidc, params: {client-id: llmsafespaces}}
 
-  # --- One-sided sops secrets (random handler) ---
+  # --- One-sided ESO/BWS-managed secrets (bws handler) ---
+  # Source of truth is Bitwarden Secrets Manager; ESO syncs the in-cluster
+  # Secret (refresh 30m) and Reloader restarts consumers. The sops copy in
+  # utilities/vaultwarden/app/secret.sops.yaml is transitional only.
   vaultwarden-admin:
-    handler: random
+    handler: bws
     params:
-      file: kubernetes/apps/utilities/vaultwarden/app/secret.sops.yaml
-      key: ADMIN_TOKEN
-      ks: cluster-utilities-vaultwarden
+      bws-key: vaultwarden-admin-token
       length: 48
-    description: Vaultwarden admin panel token (update the vault reference copy after)
+    description: Vaultwarden admin panel token (BWS source of truth; ESO syncs, Reloader restarts)
 
   # --- Manual procedures (runbook sections) ---
   kopia-repo-password: {handler: manual, params: {ref: "kopia section"}}
   authelia-storage-encryption: {handler: manual, params: {ref: "authelia keys section"}}
   cnpg-passwords: {handler: manual, params: {ref: "operator-generated section"}}
   age-keys: {handler: manual, params: {ref: "age keys section (plan 05 §1B)"}}
+  pushover-user-key: {handler: manual, params: {ref: "eso/bws section", bws-key: pushover-user-key}, description: Pushover user key — shared by cloudflare-ddns + victoria-metrics alertmanager}
+  pushover-prod-token: {handler: manual, params: {ref: "eso/bws section", bws-key: pushover-prod-token}, description: Pushover API token — shared by cloudflare-ddns + victoria-metrics alertmanager}
+  cloudflare-ddns-token: {handler: manual, params: {ref: "eso/bws section", bws-key: cloudflare-ddns-token}, description: Cloudflare API token (Zone.DNS:Edit on the ddns zones) — rotate in Cloudflare dashboard, then update BWS}

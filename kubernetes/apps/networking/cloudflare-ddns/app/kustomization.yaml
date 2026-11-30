@@ -5,6 +5,7 @@ kind: Kustomization
 namespace: networking
 resources:
   - ./helm-release.yaml
+  - ./externalsecret.yaml
 configMapGenerator:
   - name: cloudflare-ddns-configmap
     files:
