@@ -42,6 +42,14 @@ spec:
       GF_SECURITY_COOKIE_SAMESITE: grafana
       # due to conflicting users https://github.com/grafana/grafana/issues/70203#issuecomment-1609850174
       GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP: true
+    envValueFrom:
+      # GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET overrides the (now-absent)
+      # auth.generic_oauth.client_secret ini key — see externalsecret.yaml
+      GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
+        valueFrom:
+          secretKeyRef:
+            name: grafana-oidc
+            key: CLIENT_SECRET
     envFromSecret: *app
     admin:
       existingSecret: grafana-admin-creds
@@ -105,7 +113,9 @@ spec:
         name: TheKaoCloud Authelia
         icon: signin
         client_id: grafana
-        client_secret: ${SECRET_GRAFANA_OAUTH_CLIENT_SECRET}
+        # client_secret comes from env GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET
+        # (envValueFrom below) — env overrides grafana.ini, and this way the
+        # plaintext never renders into the rendered ConfigMap (plan 05 §3).
         scopes: openid profile email groups
         empty_scopes: false
         auth_url: https://authelia.${SECRET_DEV_DOMAIN}/api/oidc/authorization

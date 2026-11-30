@@ -59,24 +59,62 @@ NEW_HASH=$(printf '%s\n' "$OUT"   | awk -F': '  '/^Digest:/{print $2}')
 case "$NEW_HASH" in '$argon2id$'*) ;; *) fail "unexpected digest format: ${NEW_HASH:0:12}";; esac
 echo "generated: 64-char alphanumeric secret + argon2id digest (not displayed)"
 
+# ESO mode: if the catalog entry carries a bws-key, the client app reads the
+# plaintext from Bitwarden Secrets Manager (ExternalSecret), so rotation
+# pushes the plaintext there and updates only the digest in the vars file.
+BWS_KEY=$(python3 - "$REPO/scripts/rotation-catalog.yaml" "oidc-$CID" <<'PYEOF'
+import sys, yaml
+e = (yaml.safe_load(open(sys.argv[1])).get("secrets") or {}).get(sys.argv[2]) or {}
+print((e.get("params") or {}).get("bws-key", ""), end="")
+PYEOF
+)
+
 if $DRY_RUN; then
-  echo "DRY-RUN: would set $PLAIN and $HASH in $VARS"
+  if [ -n "$BWS_KEY" ]; then
+    echo "DRY-RUN: would push plaintext to BWS '$BWS_KEY' and set $HASH in $VARS"
+  else
+    echo "DRY-RUN: would set $PLAIN and $HASH in $VARS"
+  fi
   echo "digest prefix: ${NEW_HASH:0:40}..."
   exit 0
 fi
 
 # 3. set both values (path under repo root so sops creation rules match)
 cd "$REPO"
-sops --set "[\"stringData\"][\"$PLAIN\"] \"$NEW_SECRET\"" "$VARS"
-sops --set "[\"stringData\"][\"$HASH\"] \"$NEW_HASH\"" "$VARS"
+if [ -n "$BWS_KEY" ]; then
+  export BWS_ACCESS_TOKEN="${BWS_ACCESS_TOKEN:-$(cat "${HOME}"/.config/bws/*.token 2>/dev/null | head -1)}"
+  [ -n "${BWS_ACCESS_TOKEN:-}" ] || fail "BWS token not found (BWS_ACCESS_TOKEN or ~/.config/bws/*.token)"
+  PROJECT_ID=$(awk '/projectID:/{print $2}' kubernetes/apps/flux-system/external-secrets/config/cluster-secret-store.yaml | head -1)
+  [ -n "$PROJECT_ID" ] || fail "projectID not found in cluster-secret-store.yaml"
+  SEC_ID=$(bws secret list --output json | python3 -c "import json,sys; print(next((s['id'] for s in json.load(sys.stdin) if s['key']=='$BWS_KEY'),''))")
+  if [ -n "$SEC_ID" ]; then
+    bws secret edit "$SEC_ID" --key "$BWS_KEY" --value "$NEW_SECRET" --output none >/dev/null
+  else
+    # -- so a value with a leading dash is never parsed as a flag
+    bws secret create --note "rotate: oidc-$CID" --output none -- "$BWS_KEY" "$NEW_SECRET" "$PROJECT_ID" >/dev/null
+  fi
+  echo "pushed plaintext to BWS '$BWS_KEY' (ESO syncs to the client app)"
+  sops --set "[\"stringData\"][\"$HASH\"] \"$NEW_HASH\"" "$VARS"
+else
+  sops --set "[\"stringData\"][\"$PLAIN\"] \"$NEW_SECRET\"" "$VARS"
+  sops --set "[\"stringData\"][\"$HASH\"] \"$NEW_HASH\"" "$VARS"
+fi
 
 # 4. verify (structure only, no values)
-sops -d "$VARS" | python3 -c "
+if [ -n "$BWS_KEY" ]; then
+  sops -d "$VARS" | python3 -c "
+import sys, yaml
+d = yaml.safe_load(sys.stdin)['stringData']
+assert d['$HASH'].startswith('\$argon2id\$'), 'digest mismatch'
+print('verified: digest updated in-place (plaintext side: BWS)')"
+else
+  sops -d "$VARS" | python3 -c "
 import sys, yaml
 d = yaml.safe_load(sys.stdin)['stringData']
 assert d['$PLAIN'] == '$NEW_SECRET', 'plaintext mismatch'
 assert d['$HASH'].startswith('\$argon2id\$'), 'digest mismatch'
 print('verified: both keys updated in-place')"
+fi
 unset NEW_SECRET NEW_HASH
 
 # 5. commit + push

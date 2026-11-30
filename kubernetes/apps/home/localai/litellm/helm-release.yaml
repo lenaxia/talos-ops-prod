@@ -171,7 +171,10 @@ spec:
               - name: GENERIC_CLIENT_ID
                 value: "litellm"
               - name: GENERIC_CLIENT_SECRET
-                value: "${SECRET_LITELLM_OAUTH_CLIENT_SECRET}"
+                valueFrom:
+                  secretKeyRef:
+                    name: litellm-providers
+                    key: OIDC_CLIENT_SECRET
               - name: GENERIC_AUTHORIZATION_ENDPOINT
                 value: "https://authelia.${SECRET_DEV_DOMAIN}/api/oidc/authorization"
               - name: GENERIC_TOKEN_ENDPOINT

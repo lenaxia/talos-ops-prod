@@ -16,20 +16,20 @@ secrets:
   # --- Authelia OIDC clients (generated from the authelia clients list) ---
   oidc-tailscale:    {handler: oidc, params: {client-id: tailscale}}
   oidc-minio:        {handler: oidc, params: {client-id: minio}}
-  oidc-open-webui:   {handler: oidc, params: {client-id: open-webui}}
-  oidc-librechat:    {handler: oidc, params: {client-id: librechat}}
+  oidc-open-webui:   {handler: oidc, params: {client-id: open-webui, bws-key: oidc-open-webui-client-secret}}
+  oidc-librechat:    {handler: oidc, params: {client-id: librechat, bws-key: oidc-librechat-client-secret}}
   oidc-pgadmin:      {handler: oidc, params: {client-id: pgadmin}}
-  oidc-grafana:      {handler: oidc, params: {client-id: grafana}}
-  oidc-outline:      {handler: oidc, params: {client-id: outline}}
+  oidc-grafana:      {handler: oidc, params: {client-id: grafana, bws-key: oidc-grafana-client-secret}}
+  oidc-outline:      {handler: oidc, params: {client-id: outline, bws-key: oidc-outline-client-secret}}
   oidc-overseerr:    {handler: oidc, params: {client-id: overseerr}}
   oidc-seerr:        {handler: oidc, params: {client-id: seerr}}
   oidc-komga:        {handler: oidc, params: {client-id: komga}}
   oidc-linkwarden:   {handler: oidc, params: {client-id: linkwarden}}
-  oidc-litellm:      {handler: oidc, params: {client-id: litellm}}
+  oidc-litellm:      {handler: oidc, params: {client-id: litellm, bws-key: oidc-litellm-client-secret}}
   oidc-dawarich:     {handler: oidc, params: {client-id: dawarich}}
   oidc-immich:       {handler: oidc, params: {client-id: immich}}
   oidc-opengist:     {handler: oidc, params: {client-id: opengist}}
-  oidc-mealie:       {handler: oidc, params: {client-id: mealie}}
+  oidc-mealie:       {handler: oidc, params: {client-id: mealie, bws-key: oidc-mealie-client-secret}}
   oidc-llmsafespaces: {handler: oidc, params: {client-id: llmsafespaces}}
 
   # --- One-sided ESO/BWS-managed secrets (bws handler) ---

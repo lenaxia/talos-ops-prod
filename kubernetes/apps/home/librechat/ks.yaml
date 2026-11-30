@@ -57,6 +57,7 @@ spec:
     # ragapi embeds via bge-m3 through the LiteLLM router.
     - name: cluster-home-litellm
       namespace: flux-system
+    - name: cluster-flux-system-external-secrets-config
   path: ./kubernetes/apps/home/librechat
   prune: true
   sourceRef:

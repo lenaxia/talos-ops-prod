@@ -67,7 +67,11 @@ spec:
               ENABLE_OAUTH_SIGNUP: true
               OAUTH_PROVIDER_NAME: The Kao Cloud Login
               OAUTH_CLIENT_ID: open-webui
-              OAUTH_CLIENT_SECRET: ${SECRET_OPEN_WEBUI_OAUTH_CLIENT_SECRET}
+              OAUTH_CLIENT_SECRET:
+                valueFrom:
+                  secretKeyRef:
+                    name: openwebui-oidc
+                    key: OAUTH_CLIENT_SECRET
               OAUTH_SCOPES: "openid email profile"
               OAUTH_CODE_CHALLENGE_METHOD: "S256"
               OPENID_PROVIDER_URL: 
