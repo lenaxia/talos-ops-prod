@@ -42,6 +42,17 @@ spec:
       ports:
         - protocol: TCP
           port: 587
+    # plan 07 last mile: alertmanager (critical alerts -> durable email copy)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmalertmanager
+      ports:
+        - protocol: TCP
+          port: 587
   egress:
     # DNS for upstream smarthost resolution
     - to:
