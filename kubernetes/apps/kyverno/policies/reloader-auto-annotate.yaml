@@ -1,0 +1,55 @@
+# Central reloader opt-in, the workload-level sibling of the KS-level
+# substitution patches in kubernetes/flux/apps.yaml: one policy annotates
+# every Deployment/StatefulSet/DaemonSet in workload namespaces with
+# reloader.stakater.com/auto so Stakater Reloader restarts the pod when a
+# referenced ConfigMap/Secret changes (env/envFrom secrets never
+# hot-reload). Per-file chart annotation drifts — 9 of 50 envFrom users
+# were missing it when this policy was introduced.
+# Opt-out: label reloader.home.arpa/disabled: "true" on the workload, or
+# reloader.stakater.com/auto: "false" for per-workload control.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: reloader-auto-annotate
+  annotations:
+    policies.kyverno.io/title: Reloader Auto-Annotation
+    policies.kyverno.io/category: Other
+    policies.kyverno.io/subject: Deployment, StatefulSet, DaemonSet
+    policies.kyverno.io/description: >-
+      Adds reloader.stakater.com/auto: "true" to workload pod templates so
+      Stakater Reloader restarts them when referenced Secrets/ConfigMaps
+      change. Mutated at admission (create/update); existing objects pick
+      it up on their next apply/rollout.
+spec:
+  rules:
+    - name: annotate-workload-pod-templates
+      match:
+        any:
+          - resources:
+              kinds: ["Deployment", "StatefulSet", "DaemonSet"]
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+                - longhorn-system
+                - kyverno
+                - flux-system
+                - cert-manager
+                - openebs-system
+          - resources:
+              selector:
+                matchLabels:
+                  reloader.home.arpa/disabled: "true"
+      preconditions:
+        all:
+          - key: "{{ request.object.spec.template.metadata.annotations.\"reloader.stakater.com/auto\" || `empty` }}"
+            operator: NotIn
+            value: ["false"]
+      mutate:
+        patchStrategicMerge:
+          spec:
+            template:
+              metadata:
+                annotations:
+                  reloader.stakater.com/auto: "true"
