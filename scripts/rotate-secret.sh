@@ -37,7 +37,30 @@ os.execv(cmd[0], cmd)
 EOF
 }
 
+audit() {
+  python3 - "$CATALOG" "$REPO" <<'EOF2'
+import sys, yaml, re
+catalog, repo = sys.argv[1], sys.argv[2]
+entries = yaml.safe_load(open(catalog))["secrets"]
+oidc = {e["params"]["client-id"] for e in entries.values() if e["handler"] == "oidc"}
+hr = open(f"{repo}/kubernetes/apps/networking/authelia/app/helm-release.yaml").read()
+live = set(re.findall(r"client_id: ([a-z0-9-]+)", hr))
+random_entries = {e["params"]["file"] for e in entries.values() if e["handler"] == "random"}
+bad = []
+for cid in sorted(live - oidc): bad.append(f"  authelia client '{cid}' has NO catalog entry")
+for cid in sorted(oidc - live): bad.append(f"  catalog entry oidc-{cid} matches no authelia client")
+for f in sorted(random_entries):
+    try: open(f"{repo}/{f}").close()
+    except FileNotFoundError: bad.append(f"  random entry file missing: {f}")
+if bad:
+    print("DRIFT (fix scripts/rotation-catalog.yaml):"); print("\n".join(bad)); sys.exit(1)
+print(f"catalog in sync: {len(oidc)} oidc entries match authelia clients; {len(random_entries)} random entries resolve")
+EOF2
+}
+
 case "${1:-}" in
+  --audit)
+    audit ;;
   --list)
     python3 - "$CATALOG" <<'EOF'
 import sys, yaml
