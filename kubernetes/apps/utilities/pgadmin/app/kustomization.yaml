@@ -5,6 +5,7 @@ commonLabels:
   app.kubernetes.io/name: &app pgadmin
   app.kubernetes.io/instance: *app
 resources:
+  - externalsecret.yaml
   - helm-release.yaml
   - secret.sops.yaml
 configMapGenerator:

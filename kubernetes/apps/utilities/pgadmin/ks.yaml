@@ -9,6 +9,7 @@ metadata:
     substitution.flux.home.arpa/enabled: "true"
 spec:
   dependsOn:
+    - name: cluster-flux-system-external-secrets-config
     - name: cluster-storage-longhorn
     - name: cluster-databases-postgres-clusters
   path: ./kubernetes/apps/utilities/pgadmin/app

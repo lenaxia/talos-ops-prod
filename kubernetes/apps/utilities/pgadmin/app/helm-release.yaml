@@ -42,6 +42,11 @@ spec:
                   name: pgadmin
             env:
               TZ: ${TIMEZONE}
+              OAUTH2_CLIENT_SECRET:
+                valueFrom:
+                  secretKeyRef:
+                    name: pgadmin-oidc
+                    key: OAUTH2_CLIENT_SECRET
               PGADMIN_SERVER_JSON_FILE: /pgadmin4/servers.json
             probes:
               liveness: &probes

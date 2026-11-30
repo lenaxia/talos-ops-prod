@@ -107,7 +107,7 @@ Reloader restarts annotated consumers. Git never carries these values.
 | `outline-smtp-username` / `outline-smtp-password` | outline (media) | manual: rotate upstream credential, then update BWS (interim until relay cutover, plan 07) |
 | `cert-manager-cloudflare-token` / `cert-manager-cloudflare-safespaces-token` | letsencrypt-production issuer (cert-manager ns) | manual: Cloudflare dashboard (Zone.DNS:Edit per zone), then update BWS |
 | `simplefin-token` | firefly-importer (utilities) | manual: SimpleFin bridge refresh, then update BWS |
-| `oidc-immich-client-secret` / `oidc-linkwarden-client-secret` | immich + linkwarden (via per-app oidc ESO secrets) | one-click: `scripts/rotate-secret.sh oidc-immich` / `oidc-linkwarden` |
+| `oidc-immich-client-secret` | immich (via per-app oidc ESO secrets) | one-click: `scripts/rotate-secret.sh oidc-immich` |
 
 Rotate a one-sided BWS secret:
 
