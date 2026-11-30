@@ -45,6 +45,10 @@ spec:
             image:
               repository: docker.io/timberio/vector
               tag: 0.59.0-debian
+            ports:
+              - name: metrics
+                containerPort: 9598
+                protocol: TCP
             args: [--config, /etc/vector/vector.yaml]
             resources:
               requests:

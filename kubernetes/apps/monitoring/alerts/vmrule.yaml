@@ -77,6 +77,27 @@ spec:
             component: identity
           annotations:
             summary: "OpenLDAP replication pair degraded — one member down"
+        - alert: LogRedactionFailure
+          # plan 04: the logredaction-canary pod emits every secret shape;
+          # the aggregator counts survivors of its own redaction here.
+          expr: sum(increase(logredaction_canary_total{failed="true"}[10m])) > 0
+          labels:
+            severity: critical
+            component: security
+          annotations:
+            summary: "log redaction FAILED — canary plaintext survived the pipeline"
+            description: "Check the aggregator redaction block and the failing pattern; find leaked lines in VictoriaLogs: _msg:RDCTCANARY"
+        - alert: LogRedactionCanarySilent
+          # a silent canary blinds the failure alert — this fires when the
+          # canary pod or the whole log pipeline stops delivering
+          expr: (sum(increase(logredaction_canary_total[30m])) or vector(0)) == 0
+          for: 10m
+          labels:
+            severity: warning
+            component: monitoring
+          annotations:
+            summary: "log redaction canary silent — pipeline or canary pod down"
+            description: "kubectl -n monitoring get pods -l app.kubernetes.io/name=logredaction-canary"
         - alert: SopsAgeKeyRead
           # plan 04 §6: vector parses apiserver audit events and counts
           # every read of the flux-system *-age-key secrets that is NOT

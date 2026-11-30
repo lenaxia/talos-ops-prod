@@ -1,0 +1,14 @@
+---
+# canary metrics from the aggregator's prometheus_exporter (:9598)
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: vector-aggregator
+  namespace: monitoring
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vector-aggregator
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
