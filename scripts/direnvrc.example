@@ -1,0 +1,12 @@
+.config/direnv/direnvrc — workstation SOPS age key wiring (PRIVATE)./.config/direnv/direnvrc — workstation SOPS age key wiring (PRIVATE).
+# Top-level code runs on every .envrc evaluation. Materializes the scoped
+# age keys via kore-sops-key (local dir first, Bitwarden vault fallback,
+# /dev/shm cache with TTL) and exports the paths the repo .envrc files
+# pick up as KORE_SOPS_KEY_*. Tool names stay out of the public repo.
+if command -v kore-sops-key >/dev/null 2>&1; then
+  export KORE_SOPS_KEY_TALOS="$(kore-sops-key talos 2>/dev/null || true)"
+  export KORE_SOPS_KEY_DATABASE="$(kore-sops-key database 2>/dev/null || true)"
+  export KORE_SOPS_KEY_APPS="$(kore-sops-key apps 2>/dev/null || true)"
+  export KORE_SOPS_KEY_CI="$(kore-sops-key ci 2>/dev/null || true)"
+  export KORE_SOPS_KEY_ALL="$(kore-sops-key all 2>/dev/null || true)"
+fi

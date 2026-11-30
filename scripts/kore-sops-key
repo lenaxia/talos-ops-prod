@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# kore-sops-key — materialize SOPS age private keys on demand.
+#
+# Source of truth: Bitwarden vault item "kore-sops-age-keys" (secure note)
+# with attachments talos.key / database.key / apps.key / ci.key.
+# Fallback (dev): ~/.config/sops-age/<scope>.key if present.
+# Materialized keys live in /dev/shm (tmpfs: RAM only, gone on reboot),
+# chmod 600, with a TTL. The goal: keys are not stored at rest on the
+# workstation — they exist only transiently in RAM while in use.
+#
+# Usage:
+#   kore-sops-key <talos|database|apps|ci|all>   # prints a keyfile path
+#   kore-sops-key upload                         # seed vault from local keys
+#   kore-sops-key wipe-local                     # remove local at-rest keys
+#
+# Requirements: bitwarden CLI (bw) + BW_SESSION (bw unlock). Editing the
+# self-encrypted kubernetes/flux/config/keys/ files needs the 'all' scope.
+# The cluster itself never depends on this: flux decrypts in-cluster with
+# the key secrets committed (self-encrypted) to the repo.
+
+set -euo pipefail
+
+BW_ITEM="kore-sops-age-keys"
+LOCAL_DIR="${HOME}/.config/sops-age"
+CACHE_DIR="/dev/shm/kore-sops"
+TTL_H="${KORE_SOPS_TTL_H:-8}"
+SCOPES=(talos database apps ci)
+
+fail() { echo "kore-sops-key: $*" >&2; exit 1; }
+
+need_bw_session() {
+  command -v bw >/dev/null 2>&1 || fail "bitwarden CLI (bw) not installed"
+  local st
+  st=$(bw status 2>/dev/null | jq -r '.status' 2>/dev/null) || st=""
+  [ "$st" = "unlocked" ] || fail "bw vault not unlocked — run: export BW_SESSION=\$(bw unlock --raw)"
+}
+
+fresh() { # file age in hours < TTL
+  local f="$1"
+  [ -f "$f" ] || return 1
+  local age_h=$(( ( $(date +%s) - $(stat -c %Y "$f") ) / 3600 ))
+  [ "$age_h" -lt "$TTL_H" ]
+}
+
+fetch_bw() { # scope -> writes $CACHE_DIR/<scope>.key
+  local sc="$1" out="$CACHE_DIR/$sc.key"
+  mkdir -p "$CACHE_DIR"; chmod 700 "$CACHE_DIR" 2>/dev/null || true
+  bw sync >/dev/null 2>&1 || fail "bw sync failed"
+  local tmp
+  tmp=$(mktemp "$CACHE_DIR/.fetch.XXXXXX")
+  bw get attachment "$sc.key" --item "$BW_ITEM" --output "$tmp" \
+    || { rm -f "$tmp"; fail "attachment $sc.key not found in vault item '$BW_ITEM' (run: kore-sops-key upload)"; }
+  grep -q '^AGE-SECRET-KEY-1' "$tmp" || { rm -f "$tmp"; fail "vault attachment $sc.key is not an age private key"; }
+  mv "$tmp" "$out"; chmod 600 "$out"
+}
+
+materialize() { # scope -> prints path
+  local sc="$1"
+  # local at-rest key wins if present (dev mode / pre-migration)
+  if [ "$sc" != "all" ] && [ -f "$LOCAL_DIR/$sc.key" ]; then
+    echo "$LOCAL_DIR/$sc.key"; return
+  fi
+  if [ "$sc" = "all" ]; then
+    local out="$CACHE_DIR/all.key" need=0 sc2
+    for sc2 in "${SCOPES[@]}"; do
+      if ! fresh "$CACHE_DIR/$sc2.key"; then
+        if [ -f "$LOCAL_DIR/$sc2.key" ]; then
+          mkdir -p "$CACHE_DIR"; chmod 700 "$CACHE_DIR" 2>/dev/null || true
+          cp "$LOCAL_DIR/$sc2.key" "$CACHE_DIR/$sc2.key"; chmod 600 "$CACHE_DIR/$sc2.key"
+        else
+          need_bw_session; fetch_bw "$sc2"
+        fi
+      fi
+    done
+    cat "${SCOPES[@]/#/$CACHE_DIR\/}" > "$out" 2>/dev/null || \
+      cat "$CACHE_DIR/talos.key" "$CACHE_DIR/database.key" "$CACHE_DIR/apps.key" "$CACHE_DIR/ci.key" > "$out"
+    chmod 600 "$out"; echo "$out"; return
+  fi
+  # bw-backed single scope
+  if ! fresh "$CACHE_DIR/$sc.key"; then
+    need_bw_session; fetch_bw "$sc"
+  fi
+  echo "$CACHE_DIR/$sc.key"
+}
+
+upload() {
+  need_bw_session
+  local sc
+  for sc in "${SCOPES[@]}"; do
+    [ -f "$LOCAL_DIR/$sc.key" ] || fail "local key missing: $LOCAL_DIR/$sc.key (nothing to upload)"
+  done
+  bw sync >/dev/null 2>&1 || true
+  local item_id
+  item_id=$(bw get item "$BW_ITEM" 2>/dev/null | jq -r '.id' 2>/dev/null) || item_id=""
+  if [ -z "$item_id" ] || [ "$item_id" = "null" ]; then
+    echo "creating vault item '$BW_ITEM' (secure note)..."
+    bw get template item \
+      | jq -c '.type=2 | .name="'"$BW_ITEM"'" | .secureNote={type:0} | .notes="SOPS age private keys, per scope. See talos-ops-prod kubernetes/flux/config/keys/README.md."'
+    item_id=$(bw get template item \
+      | jq -c '.type=2 | .name="'"$BW_ITEM"'" | .secureNote={type:0} | .notes="SOPS age private keys, per scope."' \
+      | bw encode | bw create item | jq -r '.id')
+    [ -n "$item_id" ] && [ "$item_id" != "null" ] || fail "item creation failed"
+  else
+    echo "vault item exists (id $item_id) — adding missing attachments only"
+  fi
+  for sc in "${SCOPES[@]}"; do
+    bw get attachment "$sc.key" --item "$BW_ITEM" --output /dev/null >/dev/null 2>&1 && {
+      echo "  $sc.key already in vault — skipping"; continue; }
+    bw create attachment --file "$LOCAL_DIR/$sc.key" --item "$item_id" >/dev/null \
+      || fail "attachment upload failed for $sc.key"
+    echo "  uploaded $sc.key"
+  done
+  echo "done. verify with: kore-sops-key all (after rm of local keys, or rely on cache)"
+}
+
+wipe_local() {
+  local sc n=0
+  for sc in "${SCOPES[@]}"; do
+    if [ -f "$LOCAL_DIR/$sc.key" ]; then
+      # offer the vault a last chance to have it: refuse to wipe what is not uploaded
+      if command -v bw >/dev/null 2>&1 && bw get attachment "$sc.key" --item "$BW_ITEM" --output /dev/null >/dev/null 2>&1; then
+        rm -f "$LOCAL_DIR/$sc.key"; n=$((n+1)); echo "  removed local $sc.key (present in vault)"
+      else
+        echo "  NOT removing $sc.key — not confirmed in vault (bw unlocked? uploaded?)" >&2
+      fi
+    fi
+  done
+  [ "$n" -eq 4 ] && echo "all four local keys removed; keys now come from Bitwarden only"
+  echo "note: $LOCAL_DIR/old-main-rotated-*.key is retired — delete it manually if you want"
+}
+
+case "${1:-}" in
+  upload) upload ;;
+  wipe-local) wipe_local ;;
+  talos|database|apps|ci|all) materialize "$1" ;;
+  *) fail "usage: kore-sops-key <talos|database|apps|ci|all>|upload|wipe-local" ;;
+esac
