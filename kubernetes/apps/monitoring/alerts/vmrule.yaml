@@ -30,6 +30,26 @@ spec:
               but any pod that restarts during the outage may not get secrets.
               Force re-sync: kubectl annotate externalsecret -n <ns> <name>
               force-sync=$(date +%%s) --overwrite
+    - name: plan04.secret-access
+      interval: 30s
+      rules:
+        - alert: SecretReadsUnexpected
+          # plan 04 §6: vector counts successful get/list of Secrets by
+          # identities outside the allowlist (vector agent config). Detail
+          # events stream to VictoriaLogs (stream: audit_key_events) — query
+          # event_type = "kube_secret_read_unexpected" for user/verb/secret.
+          expr: sum by (namespace, user) (increase(kube_secret_reads_unexpected_total[10m])) > 0
+          labels:
+            severity: warning
+            component: security
+          annotations:
+            summary: "{{ $labels.user }} read Secrets in {{ $labels.namespace }}"
+            description: >-
+              Non-allowlisted identity read Secret API objects. Inspect with:
+              kubectl -n monitoring exec deploy/vlsingle-victoria-metrics --
+              (VL query event_type="kube_secret_read_unexpected") — then
+              allowlist a legit controller in vector/agent config or treat as
+              incident (plan 04 §6).
     - name: plan02.critical-services
       interval: 30s
       rules:

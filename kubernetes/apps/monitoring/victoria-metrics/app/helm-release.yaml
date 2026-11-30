@@ -95,8 +95,14 @@ spec:
               continue: true
             - receiver: "pushover"
               matchers:
-                - alertname =~ "KubeNodeNotReady|KubeNodeUnreachable|KubeNodeReadinessFlapping"
+                - severity = "critical"
               continue: true
+            # plan 07: durable email copy of critical alerts via the in-cluster
+            # relay (relay listens :587 plain; recipients allow-listed to the
+            # dev domain upstream — SES requires the sender domain verified).
+            - receiver: "email"
+              matchers:
+                - severity = "critical"
         receivers:
           - name: "null"
           - name: "pushover"
@@ -134,6 +140,17 @@ spec:
                       {{- end }}
                     {{- end }}
                   {{- end }}
+          - name: "email"
+            email_configs:
+              # plan 07: the relay is the only holder of provider SMTP creds;
+              # plain :587 in-cluster (networkpolicy bounds clients). The TO
+              # must match the relay's allowed-recipient regex (@dev domain).
+              - to: "ops@${SECRET_DEV_DOMAIN}"
+                from: "alertmanager@${SECRET_DEV_DOMAIN}"
+                smarthost: "smtp-relay.networking.svc.cluster.local:587"
+                require_tls: false
+                send_resolved: true
+                html: false
     vmalert:
       enabled: true
       spec:

@@ -61,6 +61,64 @@ transforms:
           user: "{{ user }}"
           verb: "{{ verb }}"
           secret: "{{ secret }}"
+  # plan 04 §6 (secret-access alerting): successful get/list of ANY Secret by
+  # an identity outside the allowlist. kubelet (system:node:*) is excluded —
+  # it projects envFrom/secretKeyRef for every pod; watch is excluded as
+  # constant per-connection noise; only 200s count (denied probing of the
+  # age keys is already covered by SopsAgeKeyRead, severity critical).
+  audit_secret_reads:
+    inputs:
+      - kube_audit
+    type: remap
+    source: |
+      p = parse_json!(string!(.message))
+      obj = get(p, ["objectRef"]) ?? {}
+      if (get(obj, ["resource"]) ?? "") != "secrets" { abort }
+      verb = string!(get(p, ["verb"]) ?? "")
+      if !includes(["get", "list"], verb) { abort }
+      code = int!(get(p, ["responseStatus", "code"]) ?? 0)
+      if code != 200 { abort }
+      user = string!(get(p, ["user", "username"]) ?? "anonymous")
+      if starts_with(user, "system:node:") { abort }
+      if starts_with(user, "system:serviceaccount:flux-system:") { abort }
+      if user == "system:kube-controller-manager" { abort }
+      allowed = [
+        "system:serviceaccount:kube-system:reloader",
+        "system:serviceaccount:monitoring:vmagent-victoria-metrics",
+        "system:serviceaccount:monitoring:victoria-metrics-victoria-metrics-operator",
+        "system:serviceaccount:cert-manager:cert-manager",
+        "system:serviceaccount:cert-manager:cert-manager-cainjector",
+        "system:serviceaccount:cert-manager:cert-manager-webhook",
+        "system:serviceaccount:external-secrets:external-secrets",
+        "system:serviceaccount:utilities:kubernetes-mcp",
+        "system:serviceaccount:longhorn-system:longhorn-manager",
+      ]
+      if includes(allowed, user) { abort }
+      . = {
+        "message": "secret read by unexpected identity",
+        "event_type": "kube_secret_read_unexpected",
+        "count": 1,
+        "user": user,
+        "verb": verb,
+        "namespace": string!(get(obj, ["namespace"]) ?? ""),
+        "secret": string!(get(obj, ["name"]) ?? ""),
+        "userAgent": get(p, ["userAgent"]) ?? "",
+        "sourceIPs": get(p, ["sourceIPs"]) ?? [],
+        "responseCode": code,
+        "timestamp": get(p, ["requestReceivedTimestamp"]) ?? now()
+      }
+  audit_secret_metric:
+    inputs:
+      - audit_secret_reads
+    type: log_to_metric
+    metrics:
+      - type: counter
+        field: count
+        name: kube_secret_reads_unexpected_total
+        labels:
+          user: "{{ user }}"
+          verb: "{{ verb }}"
+          namespace: "{{ namespace }}"
 
 sinks:
   # vector's api port serves health/graphql only — internal + log_to_metric
@@ -69,6 +127,7 @@ sinks:
     type: prometheus_exporter
     inputs:
       - audit_key_metric
+      - audit_secret_metric
     address: 0.0.0.0:9598
 
   kubernetes:
@@ -89,6 +148,7 @@ sinks:
     type: elasticsearch
     inputs:
       - audit_key_reads
+      - audit_secret_reads
     endpoints:
       - http://vlsingle-victoria-metrics.monitoring.svc.cluster.local:9428/insert/elasticsearch/
     api_version: v8
