@@ -27,13 +27,14 @@ transforms:
     type: remap
     source: |
       p = parse_json!(string!(.message))
-      obj = p.objectRef ?? {}
-      name = obj.name ?? ""
-      if p.verb !in ["get", "list", "watch"] { abort }
-      if obj.resource != "secrets" { abort }
-      if obj.namespace != "flux-system" { abort }
+      obj = get(p, ["objectRef"]) ?? {}
+      name = get(obj, ["name"]) ?? ""
+      verb = get(p, ["verb"]) ?? ""
+      if !contains(["get", "list", "watch"], verb) { abort }
+      if get(obj, ["resource"]) != "secrets" { abort }
+      if get(obj, ["namespace"]) != "flux-system" { abort }
       if !ends_with(name, "age-key") { abort }
-      user = p.user.username ?? "anonymous"
+      user = get(p, ["user", "username"]) ?? "anonymous"
       if user == "system:serviceaccount:flux-system:kustomize-controller" { abort }
       if user == "system:serviceaccount:flux-system:helm-controller" { abort }
       . = {
@@ -41,12 +42,12 @@ transforms:
         "event_type": "sops_age_key_read",
         "count": 1,
         "user": user,
-        "verb": p.verb,
+        "verb": verb,
         "secret": name,
-        "userAgent": p.userAgent ?? "",
+        "userAgent": get(p, ["userAgent"]) ?? "",
         "sourceIPs": get(p, ["sourceIPs"]) ?? [],
         "responseCode": get(p, ["responseStatus", "code"]) ?? 0,
-        "timestamp": p.requestReceivedTimestamp
+        "timestamp": get(p, ["requestReceivedTimestamp"]) ?? now()
       }
   audit_key_metric:
     inputs:
