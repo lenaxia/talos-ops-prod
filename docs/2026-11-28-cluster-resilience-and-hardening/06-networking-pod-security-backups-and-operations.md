@@ -1,6 +1,12 @@
 # Plan 06 — Network segmentation, workload hardening, backups, and ongoing operations
 
-**Status 2026-11-30:** PSA labels live (enforce=restricted on six clean namespaces, audit+warn elsewhere — see kubernetes/apps/kyverno/policies/psa-namespace-labels.yaml); CNPG scheduled backups verified fresh across all five clusters; kopia repository password properly rotated with UI auth; Longhorn RecurringJob removed (posture = CNPG barman + kopia). Open: restore drill, audit-log shipping, alert routing.
+**Status 2026-11-30:** PSA labels live (enforce=restricted on six clean namespaces, audit+warn elsewhere — see kubernetes/apps/kyverno/policies/psa-namespace-labels.yaml); CNPG scheduled backups verified fresh across all five clusters; kopia repository password properly rotated with UI auth; Longhorn RecurringJob removed (posture = CNPG barman + kopia). Open: kopia enrollment sweep (restore drill found 24/43 snapshot sources stale
+— jellyfin/esphome/forgejo/babybuddy among the running apps; 19 sources fresh
+daily). Restore drill DONE 2026-11-30 (CNPG: llmsafespacespg recovered to a
+scratch cluster, 5.43M-row table consistent, drill destroyed; kopia: snapshot
+restore verified 32 files). tradingpg backup gap closed same day; ragpg is a
+documented exception (rebuildable cache). Audit-log shipping: vector live.
+Alert routing: wired 2026-11-30 (relay networkpolicy gap fixed).
 
 **Goal:** make one compromised application, runner, or repository unable to reach the whole cluster.
 
