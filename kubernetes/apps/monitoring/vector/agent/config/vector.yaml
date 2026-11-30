@@ -1,11 +1,64 @@
 ---
 data_dir: /vector-data-dir
 
+api:
+  enabled: true
+  address: 0.0.0.0:8686
+
 sources:
   kubernetes_logs:
     type: kubernetes_logs
   host:
     type: journald
+  # plan 04 §6: apiserver audit log (exists only on control-plane nodes;
+  # read_from defaults to end so deployment does not replay history)
+  kube_audit:
+    type: file
+    glob: /var/log/audit/kube/*.log
+
+transforms:
+  # Only unexpected reads of the sops age-key secrets. The flux
+  # controllers legitimately read them on every reconcile — everything
+  # else (including denied attempts, which are probing signal) passes.
+  audit_key_reads:
+    inputs:
+      - kube_audit
+    type: remap
+    source: |
+      p = parse_json!(string!(.message))
+      obj = p.objectRef ?? {}
+      name = obj.name ?? ""
+      if p.verb !in ["get", "list", "watch"] { abort }
+      if obj.resource != "secrets" { abort }
+      if obj.namespace != "flux-system" { abort }
+      if !ends_with(name, "age-key") { abort }
+      user = p.user.username ?? "anonymous"
+      if user == "system:serviceaccount:flux-system:kustomize-controller" { abort }
+      if user == "system:serviceaccount:flux-system:helm-controller" { abort }
+      . = {
+        "message": "unexpected read attempt of a sops age-key secret",
+        "event_type": "sops_age_key_read",
+        "user": user,
+        "verb": p.verb,
+        "secret": name,
+        "userAgent": p.userAgent ?? "",
+        "sourceIPs": p.sourceIPs ?? [],
+        "responseCode": p.responseStatus.code ?? 0,
+        "timestamp": p.requestReceivedTimestamp
+      }
+  audit_key_metric:
+    inputs:
+      - audit_key_reads
+    type: log_to_metric
+    metrics:
+      - type: counter
+        name: sops_agekey_unexpected_reads_total
+        labels:
+          user: "{{ user }}"
+          verb: "{{ verb }}"
+          secret: "{{ secret }}"
+
+sinks:
 
 sinks:
   kubernetes:
@@ -20,3 +73,19 @@ sinks:
     address: vector-aggregator.monitoring.svc.cluster.local:6000
     inputs:
       - host
+  # audit events go straight to VictoriaLogs (searchable) with their own
+  # stream; the counter above feeds the alert via the /metrics endpoint
+  audit_key_events:
+    type: elasticsearch
+    inputs:
+      - audit_key_reads
+    endpoints:
+      - http://vlsingle-victoria-metrics.monitoring.svc.cluster.local:9428/insert/elasticsearch/
+    api_version: v8
+    compression: gzip
+    healthcheck:
+      enabled: false
+    query:
+      _msg_field: message
+      _time_field: timestamp
+      _stream_fields: user,secret,verb
