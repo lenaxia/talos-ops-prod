@@ -38,7 +38,9 @@ spec:
           # identities outside the allowlist (vector agent config). Detail
           # events stream to VictoriaLogs (stream: audit_key_events) — query
           # event_type = "kube_secret_read_unexpected" for user/verb/secret.
-          expr: sum by (namespace, user) (increase(kube_secret_reads_unexpected_total[10m])) > 0
+          # counter is unlabeled (vector 0.59 log_to_metric drops label
+          # templates) — identity detail is in VictoriaLogs, not labels.
+          expr: sum(increase(kube_secret_reads_unexpected_total[10m])) > 0
           labels:
             severity: warning
             component: security
