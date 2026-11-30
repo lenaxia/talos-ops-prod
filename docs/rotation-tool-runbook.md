@@ -65,6 +65,42 @@ the dispatcher's `dispatch()` and document the params schema here.
    went live. (Both handler bugs found in testing were exactly this
    class: SIGPIPE-empty generator; stale-artifact reconcile.)
 
+## App-side update semantics (learned 2026-11-30 — the hard way)
+
+Rotation is only half the job; each app consumes its secret differently.
+Four classes, with the concrete cases that taught them:
+
+1. **envFrom apps** — reloader restarts on secret change. Works; most apps.
+2. **File-config apps (komga class)** — the app reads a mounted config
+   (Spring application.yml, `${SECRET_*}` placeholder inside the
+   ENCRYPTED sops file) at startup only. Needs: reloader annotation on
+   the workload (komga now has it) + a `ks:` catalog param so the script
+   reconciles the client kustomization (grep can't see the encrypted
+   placeholder). Symptom if missed: app presents the old secret until it
+   happens to restart.
+3. **DB-config apps (immich class)** — the OAuth clientSecret lives in
+   the app's DATABASE (immich: `system_metadata` → `system-config` →
+   jsonb `oauth.clientSecret`; env only seeds first-time setup).
+   Rotation REQUIRES the DB write:
+   `UPDATE system_metadata SET value = jsonb_set(value::jsonb,
+   '{oauth,clientSecret}', to_jsonb('<new>')) WHERE key='system-config';`
+   plus a restart. Symptom if missed: `invalid_client` forever with
+   everything else verified correct.
+4. **Encrypted-DB-columns + app SECRET_KEY (outline class)** — rotating
+   the app's own SECRET_KEY orphans every encrypted column. Recovery:
+   regenerate via the app's own crypto — outline: aes-256-cbc with
+   hex-decoded SECRET_KEY, stored as IV‖ciphertext, PLAINTEXT IS
+   JSON-WRAPPED (the setter stores `encrypt(JSON.stringify(v))` — raw
+   hex causes JSON.parse SyntaxError). Run node inside the app pod with
+   its env. NEVER null the column (jwt.sign with an empty key throws;
+   there is no lazy regeneration).
+
+Triage recipe for a post-rotation login failure: check the app's logs
+for the actual error FIRST (invalid_client → authelia digest vs what
+the app presents; bad decrypt → class 4; check the app's real env/
+config/DB for which value it holds — the stored pair being correct
+proves the app is reading something else).
+
 ## BWS (Bitwarden Secrets Manager) integration
 
 - Access token: `~/.config/bws/bws-talos-ops-prod.token` (600; this
