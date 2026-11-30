@@ -1,5 +1,18 @@
 # Secret rotation runbook
 
+One entry point for everything:
+
+```bash
+scripts/rotate-secret.sh --list              # catalog of rotatable secrets
+scripts/rotate-secret.sh oidc-grafana        # one command, verified live
+scripts/rotate-secret.sh vaultwarden-admin   # generic one-sided rotation
+```
+
+The catalog (`scripts/rotation-catalog.yaml`) maps identifiers to
+handlers; executable rotation knowledge stays in git. When BWS lands,
+vault secret notes carry one-way pointers ("rotate: oidc-grafana") so
+the vault is discoverable but never the source of truth.
+
 How to rotate each class of credential. The golden rules:
 
 1. Rotate at the **source of truth** (sops file or operator), never the
