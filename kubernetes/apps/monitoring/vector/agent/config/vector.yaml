@@ -28,13 +28,13 @@ transforms:
     source: |
       p = parse_json!(string!(.message))
       obj = get(p, ["objectRef"]) ?? {}
-      name = get(obj, ["name"]) ?? ""
-      verb = get(p, ["verb"]) ?? ""
-      if !contains(["get", "list", "watch"], verb) { abort }
-      if get(obj, ["resource"]) != "secrets" { abort }
-      if get(obj, ["namespace"]) != "flux-system" { abort }
+      name = string!(get(obj, ["name"]) ?? "")
+      verb = string!(get(p, ["verb"]) ?? "")
+      if !includes(["get", "list", "watch"], verb) { abort }
+      if (get(obj, ["resource"]) ?? "") != "secrets" { abort }
+      if (get(obj, ["namespace"]) ?? "") != "flux-system" { abort }
       if !ends_with(name, "age-key") { abort }
-      user = get(p, ["user", "username"]) ?? "anonymous"
+      user = string!(get(p, ["user", "username"]) ?? "anonymous")
       if user == "system:serviceaccount:flux-system:kustomize-controller" { abort }
       if user == "system:serviceaccount:flux-system:helm-controller" { abort }
       . = {
