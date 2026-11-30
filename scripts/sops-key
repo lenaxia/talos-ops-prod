@@ -23,7 +23,7 @@ set -euo pipefail
 BW_ITEM="sops-age-keys"
 LOCAL_DIR="${HOME}/.config/sops-age"
 CACHE_DIR="/dev/shm/sops"
-TTL_H="${KORE_SOPS_TTL_H:-8}"
+TTL_H="${SOPS_KEY_TTL_H:-8}"
 SCOPES=(talos database apps ci)
 
 fail() { echo "sops-key: $*" >&2; exit 1; }
