@@ -28,6 +28,10 @@ spec:
     keepHistory: false
   values:
     defaultPodOptions:
+      # komga (Spring) reads its oauth client-secret from the mounted
+      # application.yml at startup only — restart when that secret changes
+      annotations:
+        reloader.stakater.com/auto: 'true'
       nodeSelector:
         node-role.kubernetes.io/worker: "true"
     controllers:
