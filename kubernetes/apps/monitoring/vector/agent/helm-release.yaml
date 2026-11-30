@@ -35,7 +35,7 @@ spec:
         containers:
           main:
             ports:
-              metrics:
+              - name: metrics
                 port: 8686
                 protocol: TCP
             image:
