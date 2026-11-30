@@ -205,6 +205,8 @@ spec:
             envFrom:
               - secretRef:
                   name: *appname
+              - secretRef:
+                  name: litellm-providers
             probes:
               liveness:
                 enabled: true

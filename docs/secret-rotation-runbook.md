@@ -100,6 +100,8 @@ Reloader restarts annotated consumers. Git never carries these values.
 | `pushover-user-key` | cloudflare-ddns (networking) + victoria-metrics alertmanager (monitoring) — shared | manual: rotate in Pushover dashboard, then update BWS |
 | `pushover-prod-token` | same pair, same keys | manual: as above |
 | `cloudflare-ddns-token` | cloudflare-ddns (networking) | manual: rotate in Cloudflare dashboard (Zone.DNS:Edit on the ddns zones), then update BWS |
+| `external-dns-cloudflare-token` | external-dns (networking) | manual: as above, separate token (DNS sync scope) |
+| `litellm-openai-api-key` / `litellm-deepseek-api-key` / `litellm-gcloud-api-key` / `litellm-gcloud-cse-id` / `litellm-zai-api-key` / `litellm-slack-webhook-url` / `litellm-firefly-mcp-pat` | litellm (home, via `litellm-providers` ESO secret) | manual: rotate at each provider, then update BWS |
 
 Rotate a one-sided BWS secret:
 
