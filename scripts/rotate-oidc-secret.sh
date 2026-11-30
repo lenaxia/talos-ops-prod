@@ -30,7 +30,15 @@ DRY_RUN=false
 REPO="$(git rev-parse --show-toplevel)"
 VARS="$REPO/kubernetes/flux/vars/secret.sops.yaml"
 KUBECTL=(kubectl --kubeconfig "$REPO/kubeconfig")
-UPPER=$(printf '%s' "$CID" | tr '[:lower:]-' '[:upper:]_')
+# catalog may override the vars key prefix (e.g. llmsafespaces -> LLMSPACES)
+UPPER=$(python3 - "$REPO/scripts/rotation-catalog.yaml" "oidc-$CID" <<'PYEOF2'
+import sys, yaml
+e = (yaml.safe_load(open(sys.argv[1])).get("secrets") or {}).get(sys.argv[2]) or {}
+p = (e.get("params") or {})
+cid = p.get("client-id", sys.argv[2].replace("oidc-",""))
+print(p.get("vars-prefix", cid.upper().replace("-","_")), end="")
+PYEOF2
+)
 PLAIN="SECRET_${UPPER}_OAUTH_CLIENT_SECRET"
 HASH="SECRET_${UPPER}_OAUTH_CLIENT_SECRET_HASHED"
 fail() { echo "rotate-oidc: $*" >&2; exit 1; }
@@ -44,9 +52,9 @@ else
 fi
 [ -f "$SOPS_AGE_KEY_FILE" ] || fail "talos age key not found ($SOPS_AGE_KEY_FILE)"
 
-# 1. validate the client exists on both sides
+# 1. validate the client exists (the digest side always lives in the vars
+# file; the plaintext side depends on the mode — see BWS_KEY below)
 KEYS=$(sops -d "$VARS" | grep -oE '^\s+[A-Z_0-9]+:' | tr -d ' :' | sort)
-echo "$KEYS" | grep -qx "$PLAIN"  || fail "$PLAIN not in vars secret — is '$CID' a known client?"
 echo "$KEYS" | grep -qx "$HASH"   || fail "$HASH not in vars secret"
 
 # 2. generate fresh secret + digest inside authelia
@@ -68,6 +76,10 @@ e = (yaml.safe_load(open(sys.argv[1])).get("secrets") or {}).get(sys.argv[2]) or
 print((e.get("params") or {}).get("bws-key", ""), end="")
 PYEOF
 )
+if [ -z "$BWS_KEY" ]; then
+  # sops mode: plaintext must exist in the vars file
+  echo "$KEYS" | grep -qx "$PLAIN"  || fail "$PLAIN not in vars secret — is '$CID' a known client? (ESO mode needs a bws-key catalog param)"
+fi
 
 if $DRY_RUN; then
   if [ -n "$BWS_KEY" ]; then

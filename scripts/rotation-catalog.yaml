@@ -29,7 +29,7 @@ secrets:
   oidc-immich:       {handler: oidc, params: {client-id: immich, bws-key: oidc-immich-client-secret}}
   oidc-opengist:     {handler: oidc, params: {client-id: opengist}}
   oidc-mealie:       {handler: oidc, params: {client-id: mealie, bws-key: oidc-mealie-client-secret}}
-  oidc-llmsafespaces: {handler: oidc, params: {client-id: llmsafespaces}}
+  oidc-llmsafespaces: {handler: oidc, params: {client-id: llmsafespaces, vars-prefix: LLMSPACES}}
 
   # --- One-sided ESO/BWS-managed secrets (bws handler) ---
   # Source of truth is Bitwarden Secrets Manager; ESO syncs the in-cluster
