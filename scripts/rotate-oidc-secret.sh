@@ -35,10 +35,10 @@ PLAIN="SECRET_${UPPER}_OAUTH_CLIENT_SECRET"
 HASH="SECRET_${UPPER}_OAUTH_CLIENT_SECRET_HASHED"
 fail() { echo "rotate-oidc: $*" >&2; exit 1; }
 
-# sops key for the vars file (talos scope) — kore-sops-key (vault/tmpfs)
+# sops key for the vars file (talos scope) — sops-key (vault/tmpfs)
 # or the local fallback, then direnv-style resolution.
-if command -v kore-sops-key >/dev/null 2>&1; then
-  export SOPS_AGE_KEY_FILE="$(kore-sops-key talos 2>/dev/null || echo "$HOME/.config/sops-age/talos.key")"
+if command -v sops-key >/dev/null 2>&1; then
+  export SOPS_AGE_KEY_FILE="$(sops-key talos 2>/dev/null || echo "$HOME/.config/sops-age/talos.key")"
 else
   export SOPS_AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops-age/talos.key}"
 fi

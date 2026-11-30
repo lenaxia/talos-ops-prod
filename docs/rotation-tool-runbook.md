@@ -67,10 +67,10 @@ the dispatcher's `dispatch()` and document the params schema here.
 
 ## BWS (Bitwarden Secrets Manager) integration
 
-- Access token: `~/.config/bws/kore-talos-ops-prod.token` (600; this
+- Access token: `~/.config/bws/bws-talos-ops-prod.token` (600; this
   machine account is scoped to the `Talos-ops-prod` project).
 - CLI: `curl -s https://bws.bitwarden.com/install | sh` (bws 2.1.0).
-- Env: `BWS_ACCESS_TOKEN=$(cat ~/.config/bws/kore-talos-ops-prod.token)`.
+- Env: `BWS_ACCESS_TOKEN=$(cat ~/.config/bws/bws-talos-ops-prod.token)`.
 - Pointer convention: a BWS secret's `note` field carries
   `rotate: <identifier>` — a one-way pointer into the catalog. Verified
   round-trip (create/get/delete). Never put procedure text in the note;
