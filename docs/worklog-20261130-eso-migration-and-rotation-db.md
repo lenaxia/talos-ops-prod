@@ -58,6 +58,37 @@ and BWS-outage visibility added.
 4. **sops 3.13 CLI** — workstation has three sops builds; 3.13 turned `--unset`
    into the `unset` subcommand. Ledger used the brew binary's subcommand form.
 
+## Same-day addendum: plan 04 §6 completion + plan 07 last mile (alerting)
+
+- **Secret-access alerting (plan 04's stated remainder)**: vector now counts
+  successful get/list of Secrets by non-allowlisted identities
+  (`kube_secret_reads_unexpected_total`, unlabeled — see bug note) and streams
+  full forensic detail (user/verb/secret/namespace/sourceIP/userAgent) to
+  VictoriaLogs under `event_type="kube_secret_read_unexpected"`.
+  `SecretReadsUnexpected` VMRule (warning) fires on volume; VL carries identity.
+  Allowlist: kubelet projections, flux controllers, reloader, vmagent/operator,
+  cert-manager trio, ESO, kubernetes-mcp, longhorn-manager, kube-controller-manager.
+  First real unexpected reader observed: llmsafespaces-controller — a legit
+  app controller; add to the allowlist on next pass (it fires today by design).
+- **Bugs found and fixed in the audit pipeline**: (1) vector 0.59
+  `log_to_metric` silently drops label templates — counters are unlabeled by
+  design now (VRL metric-event emission passes `vector test` but the exporter
+  then drops those events); (2) the pre-existing age-key transform crashed on
+  LIST events (unguarded null objectRef.name before `string!`); (3) the
+  kube_audit file source replayed the whole audit file on every pod restart
+  (fresh emptyDir checkpoints) — `read_from: end` now; (4) null-guarded
+  responseStatus.code.
+- **Alert routing (plan 07 last mile)**: alertmanager gained an email receiver
+  through the in-cluster relay (smtp-relay.networking:587, recipient
+  allow-listed to the dev domain) — critical alerts now page pushover AND
+  email. Verified in the rendered `vmalertmanager-victoria-metrics-config`
+  secret. Actual email delivery requires the rotated SES SMTP credential:
+  operator creates it in the AWS console, then
+  `scripts/set-relay-upstream.sh < secrets.env` (blind stdin flow).
+- **Concurrent-session conflict fixed**: the other session's VLSingle
+  `delete.enable: true` (bare bool) broke helm SSA — every victoria-metrics
+  upgrade rolled back (including the email one). Quoted to string; v92 clean.
+
 ## Post-soak verification (due ~2026-12-01)
 
 - [ ] cloudflare-ddns next hourly run: HTTP 200 from Cloudflare API
