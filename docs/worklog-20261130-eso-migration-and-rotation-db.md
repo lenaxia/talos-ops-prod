@@ -145,10 +145,27 @@ understood on inspection: enrollment is OPT-IN per PVC via Kyverno generate poli
 invisible by design (successfulJobsHistoryLimit=0). "Stale" sources are therefore
 mostly INTENTIONAL non-backup volumes (media blobs, models, caches, test volumes,
 decommissioned apps) — not a defect. Real anomalies for the follow-up pass:
-(a) sources with a live CronJob but no fresh snapshot — hajimari (~1mo), nzbget
-(~1mo), sonarr/overseerr-volume/fmd2-test (11mo): jobs fired today per
-lastScheduleTime but produced no repo snapshot — under investigation (manual
-sonarr job launched; verify outcome);
+(a) SILENT EMPTY SNAPSHOTS (root-caused 2026-11-30 evening): sonarr has 18
+identical 0-B snapshots through yesterday — the snapshot job pod mounts the
+PVC from a random node; openebs-hostpath RWO cross-node mounts serve an EMPTY
+directory instead of failing, so the job succeeds while backing up nothing.
+Sonarr's last real content snapshot is 2025-12-31 (the last time the job landed
+on sonarr's node). Likely affects any enrolled app whose job lands off-node
+(overseerr-volume, fmd2-test, radarr have the same old-or-empty signature).
+FIX (follow-up): rework the Kyverno generate policy to trigger on Pod and pin
+the generated CronJob's nodeName to the app pod's node (or add an explicit
+node-affinity from a policy context APICall) — until then, verify each
+enrolled source's latest snapshot has files>0, not just a recent date.
+(b) hajimari/nzbget (~1mo stale) — same class, verify size>0;
+(c) running apps with NO CronJob at all — jellyfin both paths (11mo), esphome
+(11mo), forgejo (10mo), babybuddy (3.5y), seaweedfs-meta (2mo), kicad/node-red/
+tabbyapi/hortusfox/games-on-whales (months): either intentionally excluded or the
+policy trigger never matched them — per-app verdict needed (enroll or document);
+(d) dead sources to purge from the repo catalog (linkwarden, calibre, ersatztv,
+node-red-if-dead).
+HEALTH CHECK COMMAND for any source:
+  kubectl exec -n storage deploy/kopia -- kopia snapshot list <path> | tail -2
+  # latest entry must show files:0 => BROKEN (empty mount)
 (b) running apps with NO CronJob at all — jellyfin both paths (11mo), esphome
 (11mo), forgejo (10mo), babybuddy (3.5y), seaweedfs-meta (2mo), kicad/node-red/
 tabbyapi/hortusfox/games-on-whales (months): either intentionally excluded or the
