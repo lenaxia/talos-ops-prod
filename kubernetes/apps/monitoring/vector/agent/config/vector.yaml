@@ -39,6 +39,7 @@ transforms:
       . = {
         "message": "unexpected read attempt of a sops age-key secret",
         "event_type": "sops_age_key_read",
+        "count": 1,
         "user": user,
         "verb": p.verb,
         "secret": name,
@@ -53,6 +54,7 @@ transforms:
     type: log_to_metric
     metrics:
       - type: counter
+        field: count
         name: sops_agekey_unexpected_reads_total
         labels:
           user: "{{ user }}"
