@@ -1,0 +1,46 @@
+# Rotation catalog — the dispatch table for scripts/rotate-secret.sh.
+# Each entry: handler + params. Executable knowledge lives HERE (git,
+# reviewed, versioned) — never in vault metadata. When BWS lands, secret
+# notes carry a one-way pointer: "rotate: <identifier>".
+#
+# Handlers:
+#   oidc    -> scripts/rotate-oidc-secret.sh (two-sided: digest + plaintext,
+#              generated inside the authelia pod, operator blind)
+#   random  -> scripts/rotate-random.sh (one-sided sops secret: new random
+#              value via sops --set, push, reconcile)
+#   manual  -> documented procedure in docs/secret-rotation-runbook.md
+secrets:
+  # --- Authelia OIDC clients (generated from the authelia clients list) ---
+  oidc-tailscale:    {handler: oidc, params: {client-id: tailscale}}
+  oidc-minio:        {handler: oidc, params: {client-id: minio}}
+  oidc-open-webui:   {handler: oidc, params: {client-id: open-webui}}
+  oidc-librechat:    {handler: oidc, params: {client-id: librechat}}
+  oidc-pgadmin:      {handler: oidc, params: {client-id: pgadmin}}
+  oidc-grafana:      {handler: oidc, params: {client-id: grafana}}
+  oidc-outline:      {handler: oidc, params: {client-id: outline}}
+  oidc-overseerr:    {handler: oidc, params: {client-id: overseerr}}
+  oidc-seerr:        {handler: oidc, params: {client-id: seerr}}
+  oidc-komga:        {handler: oidc, params: {client-id: komga}}
+  oidc-linkwarden:   {handler: oidc, params: {client-id: linkwarden}}
+  oidc-litellm:      {handler: oidc, params: {client-id: litellm}}
+  oidc-dawarich:     {handler: oidc, params: {client-id: dawarich}}
+  oidc-immich:       {handler: oidc, params: {client-id: immich}}
+  oidc-opengist:     {handler: oidc, params: {client-id: opengist}}
+  oidc-mealie:       {handler: oidc, params: {client-id: mealie}}
+  oidc-llmsafespaces: {handler: oidc, params: {client-id: llmsafespaces}}
+
+  # --- One-sided sops secrets (random handler) ---
+  vaultwarden-admin:
+    handler: random
+    params:
+      file: kubernetes/apps/utilities/vaultwarden/app/secret.sops.yaml
+      key: ADMIN_TOKEN
+      ks: cluster-utilities-vaultwarden
+      length: 48
+    description: Vaultwarden admin panel token (update the vault reference copy after)
+
+  # --- Manual procedures (runbook sections) ---
+  kopia-repo-password: {handler: manual, params: {ref: "kopia section"}}
+  authelia-storage-encryption: {handler: manual, params: {ref: "authelia keys section"}}
+  cnpg-passwords: {handler: manual, params: {ref: "operator-generated section"}}
+  age-keys: {handler: manual, params: {ref: "age keys section (plan 05 §1B)"}}
