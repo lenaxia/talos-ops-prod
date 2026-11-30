@@ -57,6 +57,40 @@ transforms:
         }
       }
 
+      # --- secret redaction (plan 04: no credentials in stored logs) ---
+      # fixed-replacement scrubs, applied to the raw message (works for
+      # plain text, JSON log lines, and config-dump banners alike)
+      m = to_string(.message) ?? ""
+      m = replace(m, r'sk-(proj-)?[A-Za-z0-9_-]{16,}', "[REDACTED-OPENAI]")
+      m = replace(m, r'gh[pousr]_[A-Za-z0-9]{20,}', "[REDACTED-GITHUB]")
+      m = replace(m, r'AGE-SECRET-KEY-1[A-Za-z0-9]{40,}', "[REDACTED-AGE-KEY]")
+      m = replace(m, r'\$argon2(id|i|d)\$[^\s"\']+', "[REDACTED-HASH]")
+      m = replace(m, r'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{5,}', "[REDACTED-JWT]")
+      m = replace(m, r'(?i)bearer\s+[A-Za-z0-9\-._~+/]{16,}', "[REDACTED-BEARER]")
+      m = replace(m, r'(?i)https?://[^\s:@/]+:[^\s@/]+@', "[REDACTED-URLAUTH]")
+      m = replace(m, r'(?i)\b(password|passwd|secret|token|api[_-]?key|client[_-]?secret|admin[_-]?token)s?\s*[:=]\s*("[^"]{6,}"|[^\s,;"\']{6,})', "[REDACTED-SECRET]")
+      .message = m
+
+  journald_redact:
+    type: remap
+    inputs:
+      - journald_source
+    source: |
+      # --- secret redaction (plan 04: no credentials in stored logs) ---
+      # fixed-replacement scrubs, applied to the raw message (works for
+      # plain text, JSON log lines, and config-dump banners alike)
+      m = to_string(.message) ?? ""
+      m = replace(m, r'sk-(proj-)?[A-Za-z0-9_-]{16,}', "[REDACTED-OPENAI]")
+      m = replace(m, r'gh[pousr]_[A-Za-z0-9]{20,}', "[REDACTED-GITHUB]")
+      m = replace(m, r'AGE-SECRET-KEY-1[A-Za-z0-9]{40,}', "[REDACTED-AGE-KEY]")
+      m = replace(m, r'\$argon2(id|i|d)\$[^\s"\']+', "[REDACTED-HASH]")
+      m = replace(m, r'eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{5,}', "[REDACTED-JWT]")
+      m = replace(m, r'(?i)bearer\s+[A-Za-z0-9\-._~+/]{16,}', "[REDACTED-BEARER]")
+      m = replace(m, r'(?i)https?://[^\s:@/]+:[^\s@/]+@', "[REDACTED-URLAUTH]")
+      m = replace(m, r'(?i)\b(password|passwd|secret|token|api[_-]?key|client[_-]?secret|admin[_-]?token)s?\s*[:=]\s*("[^"]{6,}"|[^\s,;"\']{6,})', "[REDACTED-SECRET]")
+      .message = m
+
+
 #  opnsense_remap:
 #    type: remap
 #    inputs:
@@ -105,7 +139,7 @@ sinks:
   journald:
     type: elasticsearch
     inputs:
-      - journald_source
+      - journald_redact
     endpoints:
       - http://vlsingle-victoria-metrics.monitoring.svc.cluster.local:9428/insert/elasticsearch/
     api_version: v8
