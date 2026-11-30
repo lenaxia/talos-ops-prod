@@ -7,6 +7,6 @@ namespace: networking
 # labeled by app-template (app.kubernetes.io/name: smtp-relay), and the
 # NetworkPolicy selects them explicitly.
 resources:
-  - secret.sops.yaml
+  - externalsecret.yaml
   - helm-release.yaml
   - networkpolicy.yaml
