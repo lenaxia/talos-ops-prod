@@ -22,6 +22,18 @@
 # authelia and client reconciles; harmless for a single user.
 set -euo pipefail
 
+# sops CLI pin: /usr/local/bin/sops (3.13.3) dropped the --set/--unset flag
+# form; the brew build keeps it. Resolve a binary that supports the flags.
+SOPS_BIN="${SOPS_BIN:-}"
+if [ -z "$SOPS_BIN" ]; then
+  for _c in sops /home/linuxbrew/.linuxbrew/bin/sops /usr/local/bin/sops; do
+    command -v "$_c" >/dev/null 2>&1 || continue
+    "$_c" --help 2>&1 | grep -q -- '--set' && SOPS_BIN="$_c" && break
+  done
+fi
+[ -n "$SOPS_BIN" ] || { echo "no sops with --set support found" >&2; exit 1; }
+
+
 CID="${1:-}"
 DRY_RUN=false
 [ "${2:-}" = "--dry-run" ] && DRY_RUN=true
@@ -106,10 +118,10 @@ if [ -n "$BWS_KEY" ]; then
     bws secret create --note "rotate: oidc-$CID" --output none -- "$BWS_KEY" "$NEW_SECRET" "$PROJECT_ID" >/dev/null
   fi
   echo "pushed plaintext to BWS '$BWS_KEY' (ESO syncs to the client app)"
-  sops --set "[\"stringData\"][\"$HASH\"] \"$NEW_HASH\"" "$VARS"
+  $SOPS_BIN --set "[\"stringData\"][\"$HASH\"] \"$NEW_HASH\"" "$VARS"
 else
-  sops --set "[\"stringData\"][\"$PLAIN\"] \"$NEW_SECRET\"" "$VARS"
-  sops --set "[\"stringData\"][\"$HASH\"] \"$NEW_HASH\"" "$VARS"
+  $SOPS_BIN --set "[\"stringData\"][\"$PLAIN\"] \"$NEW_SECRET\"" "$VARS"
+  $SOPS_BIN --set "[\"stringData\"][\"$HASH\"] \"$NEW_HASH\"" "$VARS"
 fi
 
 # 4. verify (structure only, no values)
