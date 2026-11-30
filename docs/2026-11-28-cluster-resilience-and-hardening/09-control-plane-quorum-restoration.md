@@ -8,6 +8,12 @@ quorum tolerates ZERO further failures (INV-8 violated). Live facts:
 650MB DB, 224MB in use / 34% — defrag-reclaimable), leader on cp-02, etcd 3.6.7,
 no alarms. cp-01 rejoins ONLY after its RAM is replaced. The detailed node-by-node
 runbook still lives in the private master; this file carries the gated-work order.
+
+**HARD GATE (2026-11-30):** at two members, quorum tolerates zero failures — do NOT
+run `etcd defrag`, the all-Secrets rewrite, or any node-roll work until cp-01 has
+rejoined and `etcd member list` shows three healthy members. Plan 09's earlier
+"post-restore unblocked" wording applied to the cp-02 recovery only; the Phase 8
+etcd work re-gates on full quorum.
 **Prerequisite:** physical access to the cluster site
 **Gates:** Phase 8 (secretbox rollout, secret rewrite, etcd defrag) and all node-roll work
 
