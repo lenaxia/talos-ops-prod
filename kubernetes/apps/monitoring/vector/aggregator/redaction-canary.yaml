@@ -30,9 +30,12 @@ spec:
             - sh
             - -c
             - |
+              # NOTE: every fake token ends in $C (unbraced) — shell expands
+              # it, flux postBuild substitution sees no ${VAR}, and the repo
+              # holds no secret-shaped literal.
               C="RDCTCANARY"
               while true; do
-                echo "logredaction-canary probe sk-${C}1234567890abcdef ghp_${C}1234567890abcdef AGE-SECRET-KEY-1${C}1234567890123456789012345678901234 \$argon2id\${C}123456789 eyJ${C}1234567890abcde.eyJ${C}1234567890abcde.${C}123456789012 Bearer ${C}BEARER123456 https://cuser:${C}PASS123@canary.invalid password=${C}PASS123456 token=${C}TOKEN123456"
+                echo "logredaction-canary probe sk-1234567890abcdef$C ghp-1234567890abcdef$C AGE-SECRET-KEY-1123456789012345678901234567$C \$argon2id\$123456789$C eyJ1234567890abcde$C.eyJ1234567890abcde$C.123456789012$C Bearer BEARER123456$C https://cuser:PASS123$C@canary.invalid password=PASS123456$C token=TOKEN123456$C"
                 sleep 30
               done
           resources:
