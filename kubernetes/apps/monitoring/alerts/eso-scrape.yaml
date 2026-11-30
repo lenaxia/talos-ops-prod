@@ -1,0 +1,23 @@
+---
+# Scrape the ESO controller's own metrics (plan 05 Phase 3 hardening):
+# feeds externalsecret_status_condition to the ExternalSecretNotReady alert.
+# vmagent runs selectAllByDefault, so this is picked up without extra labels.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: external-secrets
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: external-secrets-scrape
+spec:
+  namespaceSelector:
+    matchNames:
+      - external-secrets
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: external-secrets
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 60s
+      scrapeTimeout: 10s
+      scheme: http
