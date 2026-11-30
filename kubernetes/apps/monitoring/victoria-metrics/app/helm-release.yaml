@@ -95,7 +95,7 @@ spec:
               continue: true
             - receiver: "pushover"
               matchers:
-                - severity = "critical"
+                - alertname =~ "KubeNodeNotReady|KubeNodeUnreachable|KubeNodeReadinessFlapping"
               continue: true
             # plan 07: durable email copy of critical alerts via the in-cluster
             # relay (relay listens :587 plain; recipients allow-listed to the
