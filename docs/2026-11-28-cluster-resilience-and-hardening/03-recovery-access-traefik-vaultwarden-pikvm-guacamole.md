@@ -199,14 +199,15 @@ traefik.ingress.kubernetes.io/router.entrypoints: websecure
 traefik.ingress.kubernetes.io/router.middlewares: networking-chain-no-auth@kubernetescrd
 ```
 
-The `/admin` route is a separate Ingress with the allowlist chain (and a
-router priority above the catch-all):
+The `/admin` route is an IngressRoute with two source-based routers (see
+`utilities/vaultwarden/app/ingressroute-admin.yaml`):
 
-```yaml
-traefik.ingress.kubernetes.io/router.entrypoints: websecure
-traefik.ingress.kubernetes.io/router.priority: "100"
-traefik.ingress.kubernetes.io/router.middlewares: networking-chain-critical-admin@kubernetescrd
-```
+- LAN / Tailscale (`ClientIP` match, priority 200) → `chain-critical-admin`
+  (rate-limit + secure-headers + IP allowlist) — **no Authelia in the path**,
+  so /admin survives an Authelia outage.
+- Everyone else (public internet, priority 100) → `chain-authelia` —
+  forward-auth gated by the Authelia "Vaultwarden admin auth" access rule
+  (two_factor on `^/admin`, ordered before the vault bypass rule).
 
 Do **not** attach `chain-critical-admin` (or any IP allowlist) to the
 catch-all route — it locks out public-internet clients (see post-incident

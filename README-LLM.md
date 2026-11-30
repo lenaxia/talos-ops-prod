@@ -302,7 +302,7 @@ Defined in `kubernetes/apps/networking/traefik/middlewares/`:
 | `chain-no-auth-local` | LAN-only, rate limit only |
 | `chain-authelia` | Protected services — requires Authelia auth |
 | `chain-basic-auth` | HTTP basic auth (legacy) |
-| `chain-critical-admin` | Recovery-critical admin routes — rate-limit + secure-headers + LAN/Tailscale IP allowlist, no Authelia dependency (plan 03). Used on vaultwarden `/admin` only; vaultwarden public routes use `chain-no-auth` and MUST stay internet-reachable |
+| `chain-critical-admin` | Recovery-critical admin routes — rate-limit + secure-headers + LAN/Tailscale IP allowlist, no Authelia dependency (plan 03). Vaultwarden `/admin`: LAN/Tailscale uses this chain via an IngressRoute `ClientIP` router; public internet uses `chain-authelia` (two_factor). Vaultwarden public routes use `chain-no-auth` and MUST stay internet-reachable |
 
 Reference in ingress annotations:
 ```yaml
