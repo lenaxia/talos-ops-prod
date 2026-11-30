@@ -104,8 +104,12 @@ transforms:
     source: |
       m = to_string(.message) ?? ""
       if !starts_with(m, "logredaction-canary") { abort }
+      msg = "log redaction canary ok"
+      if contains(m, "RDCTCANARY") {
+        msg = "log redaction canary FAILED - plaintext survived"
+      }
       . = {
-        "message": if contains(m, "RDCTCANARY") { "log redaction canary FAILED - plaintext survived" } else { "log redaction canary ok" },
+        "message": msg,
         "event_type": "log_redaction_canary",
         "count": 1
       }
