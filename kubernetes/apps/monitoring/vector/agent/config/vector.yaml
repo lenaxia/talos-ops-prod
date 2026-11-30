@@ -14,7 +14,8 @@ sources:
   # read_from defaults to end so deployment does not replay history)
   kube_audit:
     type: file
-    glob: /var/log/audit/kube/*.log
+    include:
+      - /var/log/audit/kube/*.log
 
 transforms:
   # Only unexpected reads of the sops age-key secrets. The flux
