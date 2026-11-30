@@ -32,6 +32,10 @@ spec:
         strategy: RollingUpdate
         serviceAccount:
           identifier: vector-agent
+        ports:
+          - name: metrics
+            port: 8686
+            protocol: TCP
         containers:
           main:
             image:
@@ -120,5 +124,12 @@ spec:
       vector-agent:
         forceRename: vector-agent
     defaultPodOptions:
+      # plan 04 §6: run on control planes too — the apiserver audit log
+      # only exists there (/var/log/audit/kube, hostPath-mounted via the
+      # var-log volume)
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
       # vector's kubernetes_logs source reads pod metadata via the K8s API
       automountServiceAccountToken: true

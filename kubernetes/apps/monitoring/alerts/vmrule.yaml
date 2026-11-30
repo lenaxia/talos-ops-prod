@@ -77,6 +77,17 @@ spec:
             component: identity
           annotations:
             summary: "OpenLDAP replication pair degraded — one member down"
+        - alert: SopsAgeKeyRead
+          # plan 04 §6: vector parses apiserver audit events and counts
+          # every read of the flux-system *-age-key secrets that is NOT
+          # the flux controllers — including denied attempts (probing).
+          expr: sum(increase(sops_agekey_unexpected_reads_total[10m])) > 0
+          labels:
+            severity: critical
+            component: security
+          annotations:
+            summary: "unexpected read attempt of a sops age-key secret"
+            description: "{{ $labels.user }} {{ $labels.verb }} {{ $labels.secret }} — see VictoriaLogs stream user/secret/verb for userAgent + sourceIP"
         - alert: KopiaBackupServerDown
           expr: sum(kube_pod_container_status_ready{namespace="storage",pod=~"kopia-.*"} == 1) < 1
           for: 5m

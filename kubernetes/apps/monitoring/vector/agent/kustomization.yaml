@@ -6,6 +6,7 @@ namespace: monitoring
 resources:
   - ./helm-release.yaml
   - ./rbac.yaml
+  - ./vmpodscrape.yaml
 configMapGenerator:
   - name: vector-agent-configmap
     files:
