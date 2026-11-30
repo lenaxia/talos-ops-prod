@@ -20,3 +20,4 @@ patches:
 resources:
 - secret.sops.yaml
 - helm-release.yaml
+- externalsecret.yaml

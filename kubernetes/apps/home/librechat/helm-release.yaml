@@ -110,7 +110,11 @@ spec:
               # PBKDF2-SHA512 hash of that same value is what Authelia stores
               # under SECRET_LIBRECHAT_OAUTH_CLIENT_SECRET_HASHED.
               OPENID_CLIENT_ID: librechat
-              OPENID_CLIENT_SECRET: ${SECRET_LIBRECHAT_OAUTH_CLIENT_SECRET}
+              OPENID_CLIENT_SECRET:
+                valueFrom:
+                  secretKeyRef:
+                    name: librechat-oidc
+                    key: OPENID_CLIENT_SECRET
               OPENID_SCOPE: "openid profile email"
               # LibreChat hardcodes this callback path; Authelia must allow it.
               OPENID_CALLBACK_URL: /oauth/openid/callback
