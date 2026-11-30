@@ -60,7 +60,6 @@ transforms:
 
 sinks:
 
-sinks:
   kubernetes:
     type: vector
     version: "2"
