@@ -1,4 +1,5 @@
 import logging
+import os
 
 # Application log level - one of:
 #   CRITICAL 50
@@ -36,8 +37,10 @@ OAUTH2_CONFIG = [
         "OAUTH2_DISPLAY_NAME": "${SECRET_CLOUD_NAME}",
         # Oauth client id
         "OAUTH2_CLIENT_ID": "pgadmin",
-        # Oauth secret
-        "OAUTH2_CLIENT_SECRET": "${SECRET_PGADMIN_OAUTH_CLIENT_SECRET}",
+        # Oauth secret — read from the environment (secretKeyRef, ESO/BWS
+        # via externalsecret.yaml). Never substituted into this ConfigMap:
+        # flux envsubst scans whole manifests, and CMs render into etcd.
+        "OAUTH2_CLIENT_SECRET": os.environ["OAUTH2_CLIENT_SECRET"],
         # URL to generate a token,
         # Ex: https://github.com/login/oauth/access_token
         "OAUTH2_TOKEN_URL": "https://authelia.${SECRET_DEV_DOMAIN}/api/oidc/token",

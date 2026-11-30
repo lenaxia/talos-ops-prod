@@ -18,13 +18,12 @@ secrets:
   oidc-minio:        {handler: oidc, params: {client-id: minio}}
   oidc-open-webui:   {handler: oidc, params: {client-id: open-webui, bws-key: oidc-open-webui-client-secret}}
   oidc-librechat:    {handler: oidc, params: {client-id: librechat, bws-key: oidc-librechat-client-secret}}
-  oidc-pgadmin:      {handler: oidc, params: {client-id: pgadmin}}
+  oidc-pgadmin:      {handler: oidc, params: {client-id: pgadmin, bws-key: oidc-pgadmin-client-secret}}
   oidc-grafana:      {handler: oidc, params: {client-id: grafana, bws-key: oidc-grafana-client-secret}}
   oidc-outline:      {handler: oidc, params: {client-id: outline, bws-key: oidc-outline-client-secret}}
   oidc-overseerr:    {handler: oidc, params: {client-id: overseerr}}
   oidc-seerr:        {handler: oidc, params: {client-id: seerr}}
   oidc-komga:        {handler: oidc, params: {client-id: komga}}
-  oidc-linkwarden:   {handler: oidc, params: {client-id: linkwarden, bws-key: oidc-linkwarden-client-secret}}
   oidc-litellm:      {handler: oidc, params: {client-id: litellm, bws-key: oidc-litellm-client-secret}}
   oidc-dawarich:     {handler: oidc, params: {client-id: dawarich}}
   oidc-immich:       {handler: oidc, params: {client-id: immich, bws-key: oidc-immich-client-secret}}
