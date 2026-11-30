@@ -89,6 +89,31 @@ and BWS-outage visibility added.
   `delete.enable: true` (bare bool) broke helm SSA — every victoria-metrics
   upgrade rolled back (including the email one). Quoted to string; v92 clean.
 
+## Same-day soak verification (2026-11-30 evening) — most of it done
+
+- [x] cloudflare-ddns hourly run: Complete, all six records "Unchanged" (clean
+      Cloudflare API round-trips on the ESO-sourced token)
+- [x] pushover delivery: SYNTHETIC critical alert (alertmanager API) — notify
+      fired; confirm the phone buzz
+- [x] email leg: relay accepted alertmanager@thekao.cloud -> ops@thekao.cloud
+      (9 notify lines, 250s) — accept-and-discard until the SES credential;
+      delivery goes live when the operator runs set-relay-upstream.sh
+- [x] secret-access counter: kube_secret_reads_unexpected_total flowing in VM
+      (unlabeled by design); VL forensics captured the first unexpected reader
+      (llmsafespaces-controller — allowlisted same day)
+- [x] pipeline clean: zero vector mapping errors after the null-guard/replay fixes
+- [ ] SSO logins (browser): pgadmin, immich, grafana, outline, mealie, librechat,
+      open-webui, litellm — technical preconditions verified (pods Running, ESO
+      secrets synced, plaintexts unchanged + authelia hashes unchanged), so
+      expect pass; needs one human login each
+
+**Bugs found during verification:** (1) the relay NetworkPolicy pre-dated the
+alertmanager wiring — monitoring/vmalertmanager had no ingress rule, so the email
+route connected to nothing (silently: relay showed zero traffic, AM showed no
+errors); (2) my email-route edit clobbered the KubeNode pushover route (edit
+anchor matched the wrong pushover block) — restored; (3) the duplicate
+pushover-critical route it created is gone (v93 upgrade verified the route tree).
+
 ## Post-soak verification (due ~2026-12-01)
 
 - [ ] cloudflare-ddns next hourly run: HTTP 200 from Cloudflare API
