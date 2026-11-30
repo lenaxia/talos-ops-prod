@@ -14,10 +14,10 @@ FILE="${1:-}" KEY="${2:-}" KS="${3:-}" LEN="${4:-48}"
 REPO="$(git rev-parse --show-toplevel)"
 cd "$REPO"
 
-# pick the sops key the way direnv does (vault/tmpfs via kore-sops-key,
+# pick the sops key the way direnv does (vault/tmpfs via sops-key,
 # local fallback; the file's path selects the scope at encrypt time)
-if command -v kore-sops-key >/dev/null 2>&1; then
-  export SOPS_AGE_KEY_FILE="$(kore-sops-key all 2>/dev/null || echo "$SOPS_AGE_KEY_FILE")"
+if command -v sops-key >/dev/null 2>&1; then
+  export SOPS_AGE_KEY_FILE="$(sops-key all 2>/dev/null || echo "$SOPS_AGE_KEY_FILE")"
 fi
 
 # scope key resolution for decrypt/edit: try local keys, then all-scope cache

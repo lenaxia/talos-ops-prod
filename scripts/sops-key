@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# kore-sops-key — materialize SOPS age private keys on demand.
+# sops-key — materialize SOPS age private keys on demand.
 #
-# Source of truth: Bitwarden vault item "kore-sops-age-keys" (secure note)
+# Source of truth: Bitwarden vault item "sops-age-keys" (secure note)
 # with attachments talos.key / database.key / apps.key / ci.key.
 # Fallback (dev): ~/.config/sops-age/<scope>.key if present.
 # Materialized keys live in /dev/shm (tmpfs: RAM only, gone on reboot),
@@ -9,9 +9,9 @@
 # workstation — they exist only transiently in RAM while in use.
 #
 # Usage:
-#   kore-sops-key <talos|database|apps|ci|all>   # prints a keyfile path
-#   kore-sops-key upload                         # seed vault from local keys
-#   kore-sops-key wipe-local                     # remove local at-rest keys
+#   sops-key <talos|database|apps|ci|all>   # prints a keyfile path
+#   sops-key upload                         # seed vault from local keys
+#   sops-key wipe-local                     # remove local at-rest keys
 #
 # Requirements: bitwarden CLI (bw) + BW_SESSION (bw unlock). Editing the
 # self-encrypted kubernetes/flux/config/keys/ files needs the 'all' scope.
@@ -20,13 +20,13 @@
 
 set -euo pipefail
 
-BW_ITEM="kore-sops-age-keys"
+BW_ITEM="sops-age-keys"
 LOCAL_DIR="${HOME}/.config/sops-age"
-CACHE_DIR="/dev/shm/kore-sops"
+CACHE_DIR="/dev/shm/sops"
 TTL_H="${KORE_SOPS_TTL_H:-8}"
 SCOPES=(talos database apps ci)
 
-fail() { echo "kore-sops-key: $*" >&2; exit 1; }
+fail() { echo "sops-key: $*" >&2; exit 1; }
 
 need_bw_session() {
   command -v bw >/dev/null 2>&1 || fail "bitwarden CLI (bw) not installed"
@@ -49,7 +49,7 @@ fetch_bw() { # scope -> writes $CACHE_DIR/<scope>.key
   local tmp
   tmp=$(mktemp "$CACHE_DIR/.fetch.XXXXXX")
   bw get attachment "$sc.key" --item "$BW_ITEM" --output "$tmp" \
-    || { rm -f "$tmp"; fail "attachment $sc.key not found in vault item '$BW_ITEM' (run: kore-sops-key upload)"; }
+    || { rm -f "$tmp"; fail "attachment $sc.key not found in vault item '$BW_ITEM' (run: sops-key upload)"; }
   grep -q '^AGE-SECRET-KEY-1' "$tmp" || { rm -f "$tmp"; fail "vault attachment $sc.key is not an age private key"; }
   mv "$tmp" "$out"; chmod 600 "$out"
 }
@@ -110,7 +110,7 @@ upload() {
       || fail "attachment upload failed for $sc.key"
     echo "  uploaded $sc.key"
   done
-  echo "done. verify with: kore-sops-key all (after rm of local keys, or rely on cache)"
+  echo "done. verify with: sops-key all (after rm of local keys, or rely on cache)"
 }
 
 wipe_local() {
@@ -133,5 +133,5 @@ case "${1:-}" in
   upload) upload ;;
   wipe-local) wipe_local ;;
   talos|database|apps|ci|all) materialize "$1" ;;
-  *) fail "usage: kore-sops-key <talos|database|apps|ci|all>|upload|wipe-local" ;;
+  *) fail "usage: sops-key <talos|database|apps|ci|all>|upload|wipe-local" ;;
 esac

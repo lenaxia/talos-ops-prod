@@ -1,7 +1,7 @@
 # Operator workflows — day-to-day runbook
 
 The working set of commands for running this cluster as one operator.
-Tooling: `bw` (Bitwarden CLI), `kore-sops-key` (scripts/), `direnv`,
+Tooling: `bw` (Bitwarden CLI), `sops-key` (scripts/), `direnv`,
 `sops`, `flux`/`kubectl`, `talosctl`. Cluster access is
 `./kubeconfig` from the repo root; Talos via `~/.talos/config`.
 
@@ -101,7 +101,7 @@ Full reference: docs/secret-rotation-runbook.md.
   (`networking/authelia-bg`, 1FA, no OIDC/notifier) and authenticate
   directly: `kubectl port-forward -n networking svc/authelia-bg 9091:9091`.
 - **Workstation dead, need to edit secrets:** any machine with `bw` +
-  `scripts/kore-sops-key` + `direnv` + the repo. Vault unlock is the
+  `scripts/sops-key` + `direnv` + the repo. Vault unlock is the
   only gate. (Offline escrow copy: pending plan 05 Phase 4.)
 - **Cluster dead:** rebuild = Talos bootstrap + this repo + the four
   age keys (vault/offline). Flux decrypts everything else itself —

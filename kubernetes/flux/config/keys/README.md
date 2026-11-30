@@ -42,9 +42,9 @@ The scoped private keys live in `~/.config/sops-age/` on the operator
 workstation. Each repo scope directory carries a `.envrc` that sets
 `SOPS_AGE_KEY_FILE` for that tree (this directory gets the concatenation
 of all four, since every file here uses its own key). The variables
-honor a `KORE_SOPS_KEY_<SCOPE>` override so a workstation can source
+honor a `SOPS_KEY_<SCOPE>` override so a workstation can source
 keys from a secret manager instead of disk. Install
-`scripts/kore-sops-key` (this repo) to `~/.local/bin` and
+`scripts/sops-key` (this repo) to `~/.local/bin` and
 `scripts/direnvrc.example` to `~/.config/direnv/direnvrc` — they fill the
 overrides on demand from the vault. The escrow plan:
 keys move to the vault, workstation copies get shredded after escrow is
