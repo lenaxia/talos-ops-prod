@@ -14,6 +14,9 @@ sources:
   # read_from defaults to end so deployment does not replay history)
   kube_audit:
     type: file
+    # read_from end + fresh emptyDir per pod = no history replay on restart
+    # (replay re-counted days of reads and false-fired the alerts)
+    read_from: end
     include:
       - /var/log/audit/kube/*.log
 
