@@ -13,6 +13,23 @@ metadata:
     app.kubernetes.io/name: critical-services-alerts
 spec:
   groups:
+    - name: plan05.eso
+      interval: 30s
+      rules:
+        - alert: ExternalSecretNotReady
+          expr: externalsecret_status_condition{condition="Ready",status="False"} == 1
+          for: 10m
+          labels:
+            severity: warning
+            component: secrets
+          annotations:
+            summary: "ExternalSecret {{ $labels.namespace }}/{{ $labels.name }} not Ready for 10m"
+            description: >-
+              The ESO<->BWS chain failed for this secret (store, SDK server,
+              or BWS API). In-cluster Secrets keep serving last-synced values,
+              but any pod that restarts during the outage may not get secrets.
+              Force re-sync: kubectl annotate externalsecret -n <ns> <name>
+              force-sync=$(date +%%s) --overwrite
     - name: plan02.critical-services
       interval: 30s
       rules:
