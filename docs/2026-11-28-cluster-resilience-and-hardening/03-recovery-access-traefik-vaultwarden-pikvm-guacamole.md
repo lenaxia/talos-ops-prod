@@ -1,5 +1,7 @@
 # Plan 03 — Recovery access, Traefik, Vaultwarden, PiKVM, and Guacamole
 
+**Status 2026-11-30:** Remote-safe subset DONE — chain-critical-admin middleware attached to Vaultwarden, Traefik access-log redaction + forwardedHeaders scoped to Cloudflare/pod-network, Guacamole SSH key restricted by source. Remaining items are at-home (firewall zones, PiKVM, key rotation).
+
 **Goal:** guarantee that a password manager, remote desktop, PiKVM, and reverse-proxy admin functions remain usable when Authelia, Redis, PostgreSQL, or the NAS are unavailable—without creating a second set of passwords.
 
 ## Design decision

@@ -1,5 +1,7 @@
 # Plan 04 — RBAC, runner isolation, and secret-leak prevention
 
+**Status 2026-11-30:** RBAC surface DONE — weekly RBAC-audit CronJob, runner kube-mode Roles and the longhorn-support-bundle cluster-admin CRB deleted, kube-state-metrics secrets collector dropped. Audit policy + apiserver file logging are LIVE (verified); the remaining work is shipping audit logs (vector) and secret-access alert rules. The Cilium API-deny postmortem stands; compensating controls in place.
+
 **Goal:** remove the cluster paths that made the 2026 incident broad, and ensure a future compromised repository, runner, or web workload cannot read the whole estate.
 
 ## Critical current findings
