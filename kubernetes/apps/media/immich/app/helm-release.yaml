@@ -107,6 +107,8 @@ spec:
             envFrom:
               - secretRef:
                   name: *appname
+              - secretRef:
+                  name: immich-oidc
             resources:
               requests:
                 cpu: 100m

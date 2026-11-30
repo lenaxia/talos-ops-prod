@@ -6,6 +6,7 @@ commonLabels:
   app.kubernetes.io/name: &app firefly-importer
   app.kubernetes.io/instance: *app
 resources:
+  - externalsecret.yaml
   - helm-release.yaml
   - autoimport.yaml
   - cronjob.yaml

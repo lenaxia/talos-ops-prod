@@ -5,6 +5,7 @@ commonLabels:
   app.kubernetes.io/name: &app linkwarden
   app.kubernetes.io/instance: *app
 resources:
+  - externalsecret.yaml
   - pvc-storage.yaml
   - helm-release.yaml
   - secret.sops.yaml

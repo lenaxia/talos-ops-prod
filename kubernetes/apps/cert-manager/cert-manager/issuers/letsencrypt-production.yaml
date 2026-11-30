@@ -19,7 +19,7 @@ spec:
         dns01:
           cloudflare:
             apiTokenSecretRef:
-              name: cloudflare-api-token
+              name: cloudflare-api-token-eso
               key: api-token
       - selector:
           dnsZones:
@@ -27,5 +27,5 @@ spec:
         dns01:
           cloudflare:
             apiTokenSecretRef:
-              name: cloudflare-safespaces-api-token
+              name: cloudflare-safespaces-api-token-eso
               key: api-token
