@@ -1,0 +1,60 @@
+# plan 03: vaultwarden /admin dual-path routing (recovery-critical).
+#   - LAN / Tailscale (ClientIP match, priority 200): chain-critical-admin —
+#     no Authelia in the request path, so /admin stays reachable during an
+#     Authelia outage.
+#   - Everyone else (public internet, priority 100): chain-authelia —
+#     forward-auth gated by the "Vaultwarden admin auth" access rule in the
+#     Authelia config (two_factor on ^/admin, ordered before the vault
+#     bypass rule).
+# ClientIP matches the connection source address (not X-Forwarded-For):
+# LAN clients hit the Traefik LB directly; Tailscale arrives as 100.64/10.
+# The chart-managed catch-all Ingress in utilities/ (chain-no-auth) serves
+# all other paths.
+#
+# Lives in networking (not utilities) so the middleware refs are same-ns —
+# the CRD provider has allowCrossNamespace disabled. The backend is reached
+# via an ExternalName Service (seaweedfs-s3.yaml pattern;
+# allowexternalnameservices is enabled on both providers).
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: vaultwarden-admin
+  namespace: networking
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`vault.${SECRET_DEV_DOMAIN}`) && PathPrefix(`/admin`) && (ClientIP(`192.168.0.0/16`) || ClientIP(`100.64.0.0/10`))
+      kind: Rule
+      priority: 200
+      middlewares:
+        - name: chain-critical-admin
+      services:
+        - name: vaultwarden-admin
+          port: 8080
+    - match: Host(`vault.${SECRET_DEV_DOMAIN}`) && PathPrefix(`/admin`)
+      kind: Rule
+      priority: 100
+      middlewares:
+        - name: chain-authelia
+      services:
+        - name: vaultwarden-admin
+          port: 8080
+  tls:
+    secretName: vault.${SECRET_DEV_DOMAIN}
+    domains:
+      - main: vault.${SECRET_DEV_DOMAIN}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vaultwarden-admin
+  namespace: networking
+spec:
+  type: ExternalName
+  externalName: vaultwarden.utilities.svc.cluster.local
+  ports:
+    - name: http
+      port: 8080
+      protocol: TCP

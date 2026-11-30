@@ -7,6 +7,5 @@ commonLabels:
 resources:
   - config-pvc.yaml
   - helm-release.yaml
-  - ingressroute-admin.yaml
     #- cronjob.yaml
   - secret.sops.yaml
