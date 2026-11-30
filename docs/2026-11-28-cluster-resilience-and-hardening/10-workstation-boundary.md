@@ -1,7 +1,24 @@
 # Plan 10 — Operator workstation boundary
 
 **Date:** 2026-11-29
-**Status:** stub — generic; live-state detail lives in the private master
+**Status:** runbook + live state (2026-11-30). The workstation is the only holder
+of cluster-admin credentials and bootstrap material; everything secret-bearing is
+vault- or key-backed, nothing plaintext on disk. Live tooling inventory:
+- CLIs via mise: kubectl, flux, helm, talosctl, yq, bws; talosconfig at
+  ~/.talos/config; kubeconfig admin certs (~1y expiry — renew per plan 09 §admin).
+- sops: three builds installed (brew 3.13.3 keeps --set/--unset flag form;
+  /usr/local/bin 3.13.3 does NOT) — scripts pin via SOPS_BIN resolution
+  (scripts/rotate-*.sh). Age keys are NOT on disk: `sops-key <scope>` fetches
+  from the vault wrapper into a /dev/shm TTL file (talos/database/apps/ci scopes;
+  plan 05 §1B). Per-scope .envrc direnv files activate the right scope per dir.
+- Bitwarden: workstation BWS access token at ~/.config/bws/bws-talos-ops-prod.token
+  (BWS is the source of truth for ESO-managed provider secrets; break-glass store).
+- Rotation dispatch: scripts/rotate-secret.sh (+catalog) is the only sanctioned
+  path for secret rotation; blind helpers (set-relay-upstream.sh, rotate-oidc)
+  keep values off argv/history/transcripts.
+- Boundary rules that bit us before (plan 04): no broad Secret reads for runner/web
+  RBAC; kube-state-metrics secrets collector off; audit log alerts on unexpected
+  secret reads (SecretReadsUnexpected / SopsAgeKeyRead).
 **Why this exists:** workstation-side leak channels (SSH access from other machines, a
 Guacamole-held SSH key, unlogged secret reads) are the plausible path by which the
 SOPS age key left the operator environment. Plans 05/08 move the keys off the box; this

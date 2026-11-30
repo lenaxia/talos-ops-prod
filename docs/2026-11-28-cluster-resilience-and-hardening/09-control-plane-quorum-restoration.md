@@ -1,7 +1,13 @@
 # Plan 09 — Control-plane quorum restoration (Phase 0a)
 
 **Date:** 2026-11-29
-**Status:** stub — generic runbook; the live-state detail lives in the private master
+**Status:** runbook + live state (2026-11-30). cp-01 remains OUT of the cluster
+since its RAM failure (2026-07 worklog); etcd is a 2-member set on cp-00 + cp-02 —
+quorum tolerates ZERO further failures (INV-8 violated). Live facts:
+`talosctl --nodes cp-00 etcd member list` → cp-00 98e7c58b91325baa (non-leader,
+650MB DB, 224MB in use / 34% — defrag-reclaimable), leader on cp-02, etcd 3.6.7,
+no alarms. cp-01 rejoins ONLY after its RAM is replaced. The detailed node-by-node
+runbook still lives in the private master; this file carries the gated-work order.
 **Prerequisite:** physical access to the cluster site
 **Gates:** Phase 8 (secretbox rollout, secret rewrite, etcd defrag) and all node-roll work
 
