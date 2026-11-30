@@ -49,21 +49,20 @@ transforms:
         "responseCode": get(p, ["responseStatus", "code"]) ?? 0,
         "timestamp": get(p, ["requestReceivedTimestamp"]) ?? now()
       }
-  # vector 0.59: log_to_metric silently DROPS label templates — counters are
-  # emitted as metric events directly from VRL so tags survive (verified via
-  # vector test; a zero-event counter exposes no series until it fires).
+  # NOTE vector 0.59: log_to_metric label templates are dropped (tags do not
+  # survive to the exporter — verified: VRL metric-event emission passes
+  # `vector test` but the exporter then drops those events entirely). The
+  # counter is therefore UNLABELED by design; identity forensics live in
+  # VictoriaLogs (event_type="kube_secret_read_unexpected" /
+  # "sops_age_key_read" streams via the audit_key_events sink).
   audit_key_metric:
     inputs:
       - audit_key_reads
-    type: remap
-    source: |
-      . = {
-        "type": "counter",
-        "name": "sops_agekey_unexpected_reads_total",
-        "kind": "incremental",
-        "counter": {"value": 1.0},
-        "tags": {"user": .user, "verb": .verb, "secret": .secret}
-      }
+    type: log_to_metric
+    metrics:
+      - type: counter
+        field: count
+        name: sops_agekey_unexpected_reads_total
   # plan 04 §6 (secret-access alerting): successful get/list of ANY Secret by
   # an identity outside the allowlist. kubelet (system:node:*) is excluded —
   # it projects envFrom/secretKeyRef for every pod; watch is excluded as
@@ -113,15 +112,11 @@ transforms:
   audit_secret_metric:
     inputs:
       - audit_secret_reads
-    type: remap
-    source: |
-      . = {
-        "type": "counter",
-        "name": "kube_secret_reads_unexpected_total",
-        "kind": "incremental",
-        "counter": {"value": 1.0},
-        "tags": {"user": .user, "verb": .verb, "namespace": .namespace}
-      }
+    type: log_to_metric
+    metrics:
+      - type: counter
+        field: count
+        name: kube_secret_reads_unexpected_total
 
 sinks:
   # vector's api port serves health/graphql only — internal + log_to_metric
