@@ -63,6 +63,13 @@ transforms:
           secret: "{{ secret }}"
 
 sinks:
+  # vector's api port serves health/graphql only — internal + log_to_metric
+  # metrics are exposed by a prometheus_exporter sink (VMPodScrape target)
+  vector_metrics:
+    type: prometheus_exporter
+    inputs:
+      - audit_key_metric
+    address: 0.0.0.0:9598
 
   kubernetes:
     type: vector
