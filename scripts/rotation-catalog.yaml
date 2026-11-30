@@ -59,3 +59,8 @@ secrets:
   litellm-zai-api-key: {handler: manual, params: {ref: "eso/bws section", bws-key: litellm-zai-api-key}, description: Z.AI provider key consumed by litellm (GLM routes)}
   litellm-slack-webhook-url: {handler: manual, params: {ref: "eso/bws section", bws-key: litellm-slack-webhook-url}, description: Slack incoming webhook consumed by litellm}
   litellm-firefly-mcp-pat: {handler: manual, params: {ref: "eso/bws section", bws-key: litellm-firefly-mcp-pat}, description: Firefly III PAT consumed by litellm fireflyiii MCP server}
+  tailscale-preauth-key: {handler: manual, params: {ref: "eso/bws section", bws-key: tailscale-preauth-key}, description: Tailscale preauth key consumed by dnslb — generate in Tailscale admin console, then update BWS}
+  tinyrsvp-aws-smtp-username: {handler: manual, params: {ref: "eso/bws section", bws-key: tinyrsvp-aws-smtp-username}, description: AWS SES SMTP username consumed by tinyrsvp — create new SMTP credential in AWS console, then update BWS}
+  tinyrsvp-aws-smtp-password: {handler: manual, params: {ref: "eso/bws section", bws-key: tinyrsvp-aws-smtp-password}, description: AWS SES SMTP password consumed by tinyrsvp (pair with tinyrsvp-aws-smtp-username)}
+  outline-smtp-username: {handler: manual, params: {ref: "eso/bws section", bws-key: outline-smtp-username}, description: SMTP username consumed by outline direct-send (interim until relay cutover, plan 07)}
+  outline-smtp-password: {handler: manual, params: {ref: "eso/bws section", bws-key: outline-smtp-password}, description: SMTP password consumed by outline direct-send (pair with outline-smtp-username)}

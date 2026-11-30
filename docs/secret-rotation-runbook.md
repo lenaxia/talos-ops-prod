@@ -102,6 +102,9 @@ Reloader restarts annotated consumers. Git never carries these values.
 | `cloudflare-ddns-token` | cloudflare-ddns (networking) | manual: rotate in Cloudflare dashboard (Zone.DNS:Edit on the ddns zones), then update BWS |
 | `external-dns-cloudflare-token` | external-dns (networking) | manual: as above, separate token (DNS sync scope) |
 | `litellm-openai-api-key` / `litellm-deepseek-api-key` / `litellm-gcloud-api-key` / `litellm-gcloud-cse-id` / `litellm-zai-api-key` / `litellm-slack-webhook-url` / `litellm-firefly-mcp-pat` | litellm (home, via `litellm-providers` ESO secret) | manual: rotate at each provider, then update BWS |
+| `tailscale-preauth-key` | dnslb (networking) | manual: Tailscale admin console, then update BWS |
+| `tinyrsvp-aws-smtp-username` / `tinyrsvp-aws-smtp-password` | tinyrsvp (default) | manual: new SES SMTP credential in AWS console, then update BWS |
+| `outline-smtp-username` / `outline-smtp-password` | outline (media) | manual: rotate upstream credential, then update BWS (interim until relay cutover, plan 07) |
 
 Rotate a one-sided BWS secret:
 
