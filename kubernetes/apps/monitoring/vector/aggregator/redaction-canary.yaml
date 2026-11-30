@@ -35,7 +35,7 @@ spec:
               # holds no secret-shaped literal.
               C="RDCTCANARY"
               while true; do
-                echo "logredaction-canary probe sk-1234567890abcdef$C ghp_1234567890abcdef$C AGE-SECRET-KEY-112345678901234567890123456789012$C \$argon2id\$123456789$C eyJ1234567890abcde$C.eyJ1234567890abcde$C.123456789012$C Bearer BEARER123456$C https://cuser:PASS123$C@canary.invalid password=PASS123456$C token=TOKEN123456$C"
+                echo "logredaction-canary probe sk-1234567890abcdef$C ghp_1234567890abcdef$C AGE-SECRET-KEY-112345678901234567890123456789012$C \$argon2id\$123456789$C eyJ1234567890abcde$C.eyJ1234567890abcde$C.123456789012$C Bearer BEARER123456$C https://cuser:PASS123$C@canary.invalid password=PASS123456$C token=TOKEN123456$C AKIA1234567890ABCDEF$C AIza1234567890abcdefghijklmnopqrstuv$C tskey-auth-1234567890abcdefg$C https://hooks.slack.com/services/T1234567/B1234567/1234567890abcdefghijk$C https://discord.com/api/webhooks/123456789012345678/1234567890abcdefghijklmnopqrst$C 0123456-7890-abcd-ef01-234567890abc.1234567890abcdefghij$C pk1=\"-----BEGIN RSA PRIVATE KEY-----1234567890abcdef$C-----END RSA PRIVATE KEY-----\""
                 sleep 30
               done
           resources:
