@@ -1,5 +1,7 @@
 # Plan 08 — Encryption at rest, age-key storage, and rotation operations
 
+**Status 2026-11-30 (verified live):** secretbox etcd Secret encryption is ACTIVE (live encryption-provider-config on the apiserver). The earlier gap claim was stale. Remaining: node-disk (LUKS) encryption, the one-time all-secrets rewrite, and the key-rotation runbook.
+
 **Goal:** make credential/age-key storage and rotation operationally practical while protecting etcd, node disks, and backups.
 
 ## Current gap

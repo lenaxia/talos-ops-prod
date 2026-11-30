@@ -1,5 +1,7 @@
 # Plan 06 — Network segmentation, workload hardening, backups, and ongoing operations
 
+**Status 2026-11-30:** PSA labels live (enforce=restricted on six clean namespaces, audit+warn elsewhere — see kubernetes/apps/kyverno/policies/psa-namespace-labels.yaml); CNPG scheduled backups verified fresh across all five clusters; kopia repository password properly rotated with UI auth; Longhorn RecurringJob removed (posture = CNPG barman + kopia). Open: restore drill, audit-log shipping, alert routing.
+
 **Goal:** make one compromised application, runner, or repository unable to reach the whole cluster.
 
 ---

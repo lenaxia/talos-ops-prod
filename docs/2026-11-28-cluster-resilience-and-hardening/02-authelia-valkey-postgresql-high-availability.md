@@ -1,5 +1,7 @@
 # Plan 02 — Authelia, Valkey, and PostgreSQL high availability
 
+**Status 2026-11-30:** COMPLETE (with reworks). Valkey AOF, CNPG switchover + required anti-affinity, Authelia x3 topology spread + resources, break-glass instance, VMRule canaries, and the OpenLDAP pair — implemented as osixia v2 (2.6.15) mirror-mode multi-master after the v1 replication turned out unsalvageable. See kubernetes/flux/config/keys/README.md and the git history for the migration notes.
+
 **Goal:** make normal SSO resilient to loss of one Valkey pod, one PostgreSQL instance, one worker, or one OpenLDAP node, while preserving password reset through LDAP.
 
 ## Why this is separate from the identity migration

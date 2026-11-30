@@ -1,5 +1,7 @@
 # Plan 05 — Scoped SOPS, age-key separation, and selected ESO use
 
+**Status 2026-11-30:** COMPLETE. Four scoped age keys, 113 files re-wrapped and verified, KS decryption wiring, and workstation tooling: scripts/kore-sops-key (vault-backed on-demand keys, /dev/shm TTL) + per-scope .envrc direnv files. Escrow: Bitwarden SaaS vault + planned offline copy.
+
 **Goal:** reduce the current “one age key = whole cluster” failure mode without replacing everything at once.
 
 ## Current state
