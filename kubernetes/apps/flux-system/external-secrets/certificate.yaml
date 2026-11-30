@@ -10,8 +10,8 @@ spec:
   duration: 8760h
   renewBefore: 168h
   dnsNames:
-    - external-secrets-bitwarden-sdk-server.external-secrets.svc.cluster.local
-    - external-secrets-bitwarden-sdk-server
+    - bitwarden-sdk-server.external-secrets.svc.cluster.local
+    - bitwarden-sdk-server
   issuerRef:
     name: internal-ca
     kind: ClusterIssuer
