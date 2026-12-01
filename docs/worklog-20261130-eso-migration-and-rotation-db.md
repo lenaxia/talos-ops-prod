@@ -169,9 +169,13 @@ overlay missing, CRC32 checksums, back_bdb module load, olcAccess strip) ->
 id2entry.bdb parse via db5.3_dump when slapcat hit data incompatibilities.
 **24 entries = 20 users {CRYPT} $6$ (SHA-512 crypt — NOT SSHA as plan 01
 assumed; Debian libxcrypt verifies it, bind-tested) + 2 samba machine accounts
-+ autheliauser/readonly service DNs.** Imported: 17 family/service users
-(modified), autheliauser + readonly recreated with hashes, lola-poo/mike/
-replicator confirmed passwordless ON THE NAS TOO (pre-existing).
++ autheliauser/readonly service DNs.** CORRECTION (same day): the first import
+landed only 6 entries and misreported lola-poo/mike/replicator as passwordless
+— a blob-attribution bug misassigned hashes. The corrected backward-boundary
+attribution recovered 23 pairs (incl. the NAS root DN); full re-import: 20/20
+cluster users + autheliauser/readonly re-applied (22 entries carry migrated
+hashes; autheliauser bind regression-tested after re-apply). replicator's hash
+was also recovered.
 
 **Cutover consumers:** authelia backend -> ldaps://openldap.utilities:636
 (skip_verify for the internal-ca cert — internal-root-ca == smtp-relay-ca,
