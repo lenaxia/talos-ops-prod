@@ -33,6 +33,10 @@ all:
       hosts:
         dns01:
         dns02:
+    ldap_dr:
+      hosts:
+        dns01:
+        dns02:
     spare:
       hosts:
         spare01:

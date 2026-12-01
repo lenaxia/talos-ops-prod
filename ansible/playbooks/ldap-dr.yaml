@@ -1,0 +1,27 @@
+---
+# plan 01 DR: deploy the OpenLDAP syncrepl consumer replicas on the DNS Pis.
+# One-way replication cluster -> Pi; the Pi is a warm identity copy that
+# survives total cluster loss (plan 09 DR runbook: point Authelia/Jellyfin
+# at this host after a rebuild — no password resets needed).
+- name: Deploy LDAP DR replicas
+  hosts: ldap_dr
+  become: true
+  roles:
+    - role: ldap-replica
+
+  post_tasks:
+    - name: Let the initial refresh settle
+      ansible.builtin.pause:
+        seconds: 30
+
+    - name: Count replicated user entries
+      ansible.builtin.command:
+        cmd: ldapsearch -x -H ldapi:/// -b "cn=users,dc=kao,dc=family" "(objectClass=posixAccount)" dn
+      register: rep_count
+      changed_when: false
+
+    - name: Replication report
+      ansible.builtin.debug:
+        msg: >-
+          replicated user entries: {{ rep_count.stdout | regex_findall('dn: uid=', multiline=true) | length }}
+          (expect 20 family/service users + admin)
