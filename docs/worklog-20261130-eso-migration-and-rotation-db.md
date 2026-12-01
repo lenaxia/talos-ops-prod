@@ -127,6 +127,37 @@ STAY deliberately (rotation = script updates authelia hash + operator re-enters
 the value in each app UI). Cleanup ledger += drop OPENGIST/DAWARICH plaintexts
 from their sops files and the vars file after soak.
 
+## Same-day: RBAC posture verification (plan 04 follow-through)
+
+**Swept:** all ClusterRoles granting secrets list/watch at cluster scope, every
+ClusterRoleBinding of them to ServiceAccounts, all namespaced RoleBindings
+(none grant secrets to any SA), default-SA automount across deployments.
+
+**Removed:** `kyverno:admin` ClusterRoleBinding (our own 16-month-old rbac.yaml)
+— granted built-in `admin` (full cluster-wide secrets read) to SA
+`kyverno/kyverno`, which NO workload uses. Dormant full-admin token slot; chart
+RBAC covers all running controllers. Flux-pruned, kyverno 12/12 pods healthy.
+
+**Verified intentional (cluster-wide secrets listers, allowlist):** cert-manager
+family, ESO + cert-controller, flux crd-controller (7 SAs — only kustomize/helm
+strictly need it; the rest is chart-standard spread), kyverno admission
+aggregates, reloader, traefik, vm-operator, longhorn, mariadb/cnpg operators,
+volsync, cilium-operator (chart default), openebs-alloy (chart default — trim
+someday via values). Namespaced layer: zero SA secrets grants. Default-SA
+automount: 6 low-risk deployments (no bindings → tokens powerless); tighten
+when convenient. Two dangling runner RoleBindings (roles deleted, bindings
+orphan) — harmless, runners parked.
+
+**rbac-audit CronJob was DEAD since creation — now fixed and green:** flux-system
+PSA enforce=restricted rejected the pod (no securityContext) — it never ran once;
+bitnami also deleted the pinned image tag (404). Now: alpine/k8s image,
+restricted-compliant context, allowlist-based cluster-wide secrets-list check
+(jq), impersonation probes via raw API (kubectl --as is broken in the alpine/k8s
+image — any impersonated call falls back to localhost:8080; documented).
+First-ever successful run: runner SAs denied, grafana denied, zero unexpected
+cluster-wide secrets-list SAs, cluster-admin held only by system:masters + flux
+reconciler.
+
 ## Post-soak verification (due ~2026-12-01)
 
 - [ ] cloudflare-ddns next hourly run: HTTP 200 from Cloudflare API
