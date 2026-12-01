@@ -23,11 +23,11 @@
 - Wired: authelia (`submission://`), outline, vaultwarden (verified end-to-end),
   alertmanager, and tinyrsvp (cut over 2026-12-01; direct-SES path and its BWS
   credentials retired). Authelia's CA trust required two fixes: the chart-0.11.6
-  values schema silently rejected `persistence.smtp-ca` (every helm upgrade after
-  that block was added had been failing, so the CA was never mounted — now injected
-  via postRender patch), and the container needed
-  `SSL_CERT_DIR=/smtp-ca:/etc/ssl/certs` (append, not replace) for Go to trust the
-  relay's STARTTLS cert.
+  values schema rejects `persistence.smtp-ca` (the block failed the first upgrade
+  that tried to apply it — not a long-standing failure; releases v134–v137 around
+  it all completed), so the mount is injected via postRender patch instead, and the
+  container needed `SSL_CERT_DIR=/smtp-ca:/etc/ssl/certs` (append, not replace) for
+  Go to trust the relay's STARTTLS cert.
 - Rotation boundary is the BWS `relay-ses-smtp-*` + `relay-smtp-auth*` set — §8's
   single-SOPS-secret shape is superseded.
 - Ops note: setting `SSL_CERT_FILE` on an app container REPLACES the system CA store
