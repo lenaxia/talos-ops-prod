@@ -42,6 +42,11 @@ spec:
                   name: pgadmin
             env:
               TZ: ${TIMEZONE}
+              # pgAdmin 8+: no per-session master-password unlock prompt.
+              # Session-level protection is unnecessary here (SSO-gated app,
+              # no shared browser accounts). MASTER_PASSWORD_REQUIRED=False
+              # also unbreaks headless logins.
+              PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
               OAUTH2_CLIENT_SECRET:
                 valueFrom:
                   secretKeyRef:
