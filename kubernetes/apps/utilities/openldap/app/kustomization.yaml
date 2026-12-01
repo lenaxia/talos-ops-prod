@@ -9,3 +9,4 @@ resources:
   - helm-release-replica.yaml
   - certificate.yaml
   - headless-service.yaml
+  - svc-lb.yaml
