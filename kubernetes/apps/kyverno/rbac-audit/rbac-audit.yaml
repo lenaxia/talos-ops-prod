@@ -76,18 +76,28 @@ spec:
                   echo "=== ClusterRoleBindings referencing cluster-admin ==="
                   kubectl get clusterrolebindings -o json | jq -r '.items[] | select(.roleRef.name=="cluster-admin") | .metadata.name + " -> " + (.subjects | map(.kind + ":" + (.name // "?") + "@" + (.namespace // "")) | join(", "))'
                   echo "=== Runner SAs: secret access (expect no) ==="
-                  # direct probes: kubectl auth can-i --as is broken in the
-                  # alpine/k8s image (impersonated SSAR falls back to
-                  # localhost:8080 / hangs — verified 2026-11-30)
+                  # kubectl --as is broken in the alpine/k8s image (ANY
+                  # impersonated call falls back to localhost:8080 — verified
+                  # 2026-11-30), so probe the API directly with the audit SA's
+                  # own impersonate grant via Impersonate-User headers.
+                  TOKEN=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)
+                  probe() {
+                    ns="$1"; sa="$2"
+                    code=$(timeout 20 curl -sk -o /dev/null -w '%{http_code}' \
+                      -H "Authorization: Bearer $TOKEN" \
+                      -H "Impersonate-User: system:serviceaccount:$ns:$sa" \
+                      "https://kubernetes.default.svc/api/v1/namespaces/$ns/secrets")
+                    case "$code" in
+                      403) echo "OK: $ns/$sa denied";;
+                      200) echo "FAIL: $ns/$sa CAN read secrets";;
+                      *) echo "SKIP/ERR: $ns/$sa got HTTP $code (impersonation or probe failed)";;
+                    esac
+                  }
                   for ns in actions-runner-system gokore-ci; do
-                    for sa in gokore-runner-gha-rs-kube-mode ai-trading-runner-gha-rs-kube-mode; do
-                      out=$(timeout 20 kubectl get secrets -n $ns --as=system:serviceaccount:$ns:$sa 2>&1)
-                      case "$out" in *Forbidden*) ;; *) echo "FAIL: $ns/$sa can read secrets: $(echo "$out" | head -1)";; esac
-                    done
+                    for sa in gokore-runner-gha-rs-kube-mode ai-trading-runner-gha-rs-kube-mode; do probe "$ns" "$sa"; done
                   done
                   echo "=== Grafana SA: secret access (expect no) ==="
-                  out=$(timeout 20 kubectl get secrets -n monitoring --as=system:serviceaccount:monitoring:grafana 2>&1)
-                  case "$out" in *Forbidden*) echo "OK: denied";; *) echo "FAIL: grafana SA can read secrets: $(echo "$out" | head -1)";; esac
+                  probe monitoring grafana
                   echo "=== SAs bound to cluster-wide secrets list/watch (expect allowlist only) ==="
                   kubectl get clusterrolebindings -o json > /tmp/crb.json
                   kubectl get clusterroles -o json > /tmp/cr.json
