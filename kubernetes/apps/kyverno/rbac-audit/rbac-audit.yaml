@@ -58,7 +58,7 @@ spec:
           serviceAccountName: rbac-audit
           containers:
             - name: audit
-              image: docker.io/bitnami/kubectl:1.31.4
+              image: docker.io/alpine/k8s:1.31.4
               # PSA restricted (flux-system is enforce) rejected the pod —
               # the weekly audit never ran until this context was added
               securityContext:
