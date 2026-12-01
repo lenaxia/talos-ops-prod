@@ -47,7 +47,7 @@ spec:
               # Plain internal listener; the NetworkPolicy is the boundary.
               # Pod CIDR + node subnet (kubelet probes arrive as node IPs;
               # the empty-string "any" form does not survive the env parser).
-              SMTPRELAY_LISTEN: ':587'
+              SMTPRELAY_LISTEN: 'starttls://:587'
               SMTPRELAY_ALLOWED_NETS: '10.69.0.0/16 192.168.3.0/24'
               # plan 07 initial sender policy: only family-domain recipients
               # until personal domains are approved at cutover
