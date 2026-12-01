@@ -48,8 +48,10 @@ spec:
                   name: vaultwarden-admin
             env:
               DATA_FOLDER: config
-              # trust the internal SMTP relay's CA for STARTTLS
-              SSL_CERT_FILE: /smtp-ca/ca.crt
+              # ADD the internal SMTP relay's CA to the trust store
+              # (SSL_CERT_FILE would REPLACE the system bundle —
+              # breaking outbound TLS to Duo and other external services)
+              SSL_CERT_DIR: /smtp-ca:/etc/ssl/certs
               DOMAIN: https://vault.${SECRET_DEV_DOMAIN}
               ROCKET_PORT: 8080
               TZ: ${TIMEZONE}
