@@ -1,5 +1,34 @@
 # Plan 07 — In-cluster SMTP relay and one credential boundary
 
+**Status 2026-12-01:** COMPLETE (live) — implemented with a different relay than
+§"Recommended implementation" below. Recorded deviations:
+
+- Relay is ghcr.io/lenaxia/smtprelay v1.14.0 (decke/smtprelay release binary on
+  distroless, built in-repo from `app/docker/Dockerfile`), not Mailpit. Forward-only:
+  no message store, no UI, no API — §6's queue-retention and UI-protection concerns
+  are void (reset tokens never rest on disk).
+- Upstream is AWS SES us-west-2 — one provider; the Gmail app-password path was not
+  kept.
+- The provider credential is BWS-managed (`relay-ses-smtp-username/password`),
+  consumed via ExternalSecret — plan 05 phase 3 layout, not a SOPS file.
+- Applications are NOT credential-free: every session requires SMTP AUTH (bcrypt
+  allowed_users from BWS `relay-smtp-auth`; apps get the plaintext from BWS
+  `relay-smtp-auth-plaintext`). Enforcement is layered: NetworkPolicy (L3 allowlist —
+  pod CIDR, node subnet, ops VM), STARTTLS with internal-ca cert on :587
+  (transport), bcrypt AUTH (application).
+- Single listener `starttls://:587`; no :25, no LoadBalancer.
+- Recipient policy widened from family-domain-only to `.*` — alert/notification mail
+  must reach external addresses; the NetworkPolicy allowlist is the boundary that
+  matters. Senders use `noreply@kao.family`.
+- Wired: authelia (`submission://`), outline, vaultwarden (verified end-to-end),
+  alertmanager. TinyRSVP's credentials are BWS-managed but still point directly at
+  SES — not yet cut over to the relay.
+- Rotation boundary is the BWS `relay-ses-smtp-*` + `relay-smtp-auth*` set — §8's
+  single-SOPS-secret shape is superseded.
+- Ops note: setting `SSL_CERT_FILE` on an app container REPLACES the system CA store
+  (broke Vaultwarden's outbound TLS to Duo); use `SSL_CERT_DIR=/smtp-ca:/etc/ssl/certs`
+  to append instead.
+
 **Goal:** keep one set of provider SMTP credentials inside the cluster while allowing every application to send email through one internal relay.
 
 This supports Authelia password reset without giving every application a copy of the provider credential.

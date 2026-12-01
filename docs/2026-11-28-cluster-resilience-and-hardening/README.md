@@ -1,7 +1,21 @@
 # Cluster resilience and hardening — implementation plans
 
 **Date:** 2026-11-28  
-**Status:** planning only; no infrastructure changed by this document set  
+**Status (2026-12-01):** largely EXECUTED — each plan's status header carries the
+detail. Summary:
+
+| Plan | State |
+|---|---|
+| 01 identity | directory + OIDC rotation done; reset flow user-gated (LDAP flip, MFA) |
+| 02 Authelia/LDAP HA | complete (reworked: osixia v2 replication pair) |
+| 03 recovery access | remote-safe subset done |
+| 04 RBAC + leak prevention | complete (audit shipping, secret-read alerts, log redaction) |
+| 05 scoped SOPS + ESO | complete; offline escrow copy pending physical session |
+| 06 network/PSA/backups | complete; promote-to-enforce backlog |
+| 07 SMTP relay | complete (smtprelay + SES; deviations recorded in-plan) |
+| 08 encryption at rest | etcd secretbox live; node-disk LUKS blocked on physical access |
+| 09 quorum restore | blocked on physical access (cp-01) |
+| 10 workstation boundary | live runbook; age keys off-disk; SSH inventory pending |
 **Companion context:** incident and rotation worklogs (kept private; not in this repository)
 
 These are standalone implementation plans. Each file contains its own prerequisites, commands, acceptance tests, rollback, and maintenance notes.

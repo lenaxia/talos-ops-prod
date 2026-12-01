@@ -1,6 +1,6 @@
 # Plan 04 — RBAC, runner isolation, and secret-leak prevention
 
-**Status 2026-11-30:** RBAC surface DONE — weekly RBAC-audit CronJob, runner kube-mode Roles and the longhorn-support-bundle cluster-admin CRB deleted, kube-state-metrics secrets collector dropped. Audit policy + apiserver file logging are LIVE (verified); the remaining work is shipping audit logs (vector) and secret-access alert rules. The Cilium API-deny postmortem stands; compensating controls in place.
+**Status 2026-12-01:** COMPLETE. RBAC surface done — weekly RBAC-audit CronJob, runner kube-mode Roles and the longhorn-support-bundle cluster-admin CRB deleted, kube-state-metrics secrets collector dropped. Audit policy + apiserver file logging live (verified). Audit-log shipping live: vector-agent tails `/var/log/audit/kube` on all CP nodes (tolerations) and feeds SopsAgeKeyRead (critical) — fires on any non-flux read of `flux-system *-age-key` secrets, verified with a denied `kubectl get secret`. Log redaction live: the vector aggregator redacts 15 secret shapes before VictoriaLogs, with LogRedactionFailure + LogRedactionCanarySilent alarms (canary pod probes every 30s); VictoriaLogs delete API enabled for retroactive purges (two real leaks purged from gokore-ci). Remaining: the Cilium API-deny mechanism itself (parked — compensating controls in place).
 
 **Goal:** remove the cluster paths that made the 2026 incident broad, and ensure a future compromised repository, runner, or web workload cannot read the whole estate.
 
