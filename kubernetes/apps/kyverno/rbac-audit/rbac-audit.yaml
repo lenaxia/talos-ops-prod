@@ -59,6 +59,17 @@ spec:
           containers:
             - name: audit
               image: docker.io/bitnami/kubectl:1.31.4
+              # PSA restricted (flux-system is enforce) rejected the pod —
+              # the weekly audit never ran until this context was added
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 1001
+                runAsGroup: 1001
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                seccompProfile:
+                  type: RuntimeDefault
               command: ["sh", "-c"]
               args:
                 - |
@@ -75,4 +86,18 @@ spec:
                   done
                   echo "=== Grafana SA: secret access (expect no) ==="
                   kubectl auth can-i get secrets --as=system:serviceaccount:monitoring:grafana | grep -v "^no$" || echo "OK: denied"
+                  echo "=== SAs bound to cluster-wide secrets list/watch (expect allowlist only) ==="
+                  kubectl get clusterrolebindings -o json > /tmp/crb.json
+                  kubectl get clusterroles -o json > /tmp/cr.json
+                  LEAKS=$(jq -r '
+                    (input.items | map({(.metadata.name): .}) | add) as $roles
+                    | .items[]
+                    | .roleRef.name as $rn
+                    | ($roles[$rn].rules // []) as $rules
+                    | select(any($rules[]; ((.resources // []) | index("secrets")) and
+                        any((.verbs // [])[]; . == "list" or . == "watch" or . == "*")))
+                    | .subjects[]? | select(.kind=="ServiceAccount")
+                    | (.namespace // "") + "/" + .name + " via " + $rn
+                  ' /tmp/cr.json /tmp/crb.json | grep -vE '^(flux-system/(kustomize-controller|helm-controller)|external-secrets/|cert-manager/|kyverno/(kyverno-admission-controller|kyverno-background-controller|kyverno-cleanup-controller|kyverno-reports-controller)|kube-system/(reloader|cilium-operator)|networking/traefik|monitoring/victoria-metrics-victoria-metrics-operator|longhorn-system/longhorn-service-account|databases/(mariadb-operator|postgres-operator-cloudnative-pg)|storage/volsync-volsync-perfectra1n|openebs-system/openebs-alloy)')
+                  [ -z "$LEAKS" ] && echo "OK: no unexpected cluster-wide secrets-list SAs" || { echo "FAIL:"; echo "$LEAKS"; }
                   echo "=== done ==="
