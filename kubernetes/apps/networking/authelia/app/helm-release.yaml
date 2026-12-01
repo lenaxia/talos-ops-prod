@@ -58,6 +58,16 @@ spec:
               spec:
                 template:
                   spec:
+                    containers:
+                      - name: authelia
+                        env:
+                          # SMTP relay STARTTLS trust: append the internal CA
+                          # (persistence.smtp-ca → /smtp-ca) to the system roots.
+                          # SSL_CERT_DIR appends; SSL_CERT_FILE would REPLACE the
+                          # system store and break outbound TLS (Duo etc.) —
+                          # the vaultwarden SSL_CERT_FILE lesson.
+                          - name: SSL_CERT_DIR
+                            value: /smtp-ca:/etc/ssl/certs
                     topologySpreadConstraints:
                       - maxSkew: 1
                         topologyKey: kubernetes.io/hostname
