@@ -56,20 +56,23 @@ spec:
               FORWARD_AUTH_EMAIL_HEADER: "Remote-Email"
               # Trust the Kubernetes pod network CIDR (covers Traefik/Authelia sidecar traffic)
               FORWARD_AUTH_TRUSTED_IPS: "127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
-              SMTP_HOST: ${SECRET_AWS_SMTP_HOST}
-              SMTP_PORT: ${SECRET_AWS_SMTP_PORT}
-              SMTP_USERNAME:
-                valueFrom:
-                  secretKeyRef:
-                    name: tinyrsvp-smtp
-                    key: SMTP_USERNAME
+              # plan 07 cutover: relay replaces the direct-SES path.
+              # STARTTLS (587) + SMTP AUTH (relay + shared plaintext).
+              SMTP_HOST: smtp-relay.networking.svc.cluster.local
+              SMTP_PORT: "587"
+              SMTP_USERNAME: relay
               SMTP_PASSWORD:
                 valueFrom:
                   secretKeyRef:
-                    name: tinyrsvp-smtp
+                    name: relay-smtp-auth
                     key: SMTP_PASSWORD
-              EMAIL_FROM: ${SECRET_AWS_SMTP_FROM_ADDR}
-              EMAIL_FROM_NAME: ${SECRET_AWS_SMTP_FROM_NAME}
+              EMAIL_FROM: noreply@kao.family
+              EMAIL_FROM_NAME: TinyRSVP
+              # relay STARTTLS trust (internal CA) — covers Node
+              # (NODE_EXTRA_CA_CERTS) and Go (SSL_CERT_DIR) runtimes;
+              # both append, neither replaces the system store
+              NODE_EXTRA_CA_CERTS: /smtp-ca/ca.crt
+              SSL_CERT_DIR: /smtp-ca:/etc/ssl/certs
             envFrom:
               - secretRef:
                   name: *app
@@ -151,3 +154,9 @@ spec:
               - path: /app/static/js/invite_management.js
                 subPath: invite_management.js
                 readOnly: true
+      smtp-ca:
+        type: configMap
+        name: smtp-relay-ca
+        globalMounts:
+          - path: /smtp-ca
+            readOnly: true
