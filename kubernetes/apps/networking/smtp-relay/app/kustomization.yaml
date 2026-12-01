@@ -8,5 +8,6 @@ namespace: networking
 # NetworkPolicy selects them explicitly.
 resources:
   - externalsecret.yaml
+  - externalsecret-users.yaml
   - helm-release.yaml
   - networkpolicy.yaml
