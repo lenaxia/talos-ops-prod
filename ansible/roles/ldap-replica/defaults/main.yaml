@@ -1,0 +1,6 @@
+---
+ldap_suffix: dc=kao,dc=family
+ldap_suffix_dn: dc=kao,dc=family
+ldap_cluster_uri: ldaps://192.168.5.143:636
+ldap_replicator_dn: cn=replicator,dc=kao,dc=family
+ldap_consumer_rid: 201

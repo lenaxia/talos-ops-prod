@@ -1,0 +1,129 @@
+---
+# plan 01 DR: OpenLDAP syncrepl consumer replica on the DNS Pis.
+# One-way replication cluster -> Pi; the Pi is a warm identity copy that
+# survives total cluster loss (plan 09 DR runbook: point Authelia/Jellyfin
+# at this host after a rebuild — no password resets needed).
+#
+# NOTE: cn=config ONLINE modifications fail on this slapd build (53
+# "no global superior knowledge" even for full-manage peercred — Debian
+# 2.6 quirk), so the database + consumer config are written offline into
+# slapd.d with slapd stopped. Debian slapd.d files carry no checksums,
+# so this is safe.
+- name: Preseed slapd via debconf
+  ansible.builtin.debconf:
+    name: slapd
+    question: "{{ item.question }}"
+    vtype: "{{ item.vtype }}"
+    value: "{{ item.value }}"
+  loop:
+    - {question: slapd/no_configuration, vtype: boolean, value: "false"}
+    - {question: slapd/domain, vtype: string, value: "kao.family"}
+    - {question: slapd/organization, vtype: string, value: "TheKao Family"}
+    - {question: slapd/password1, vtype: password, value: "{{ ldap_admin_password }}"}
+    - {question: slapd/password2, vtype: password, value: "{{ ldap_admin_password }}"}
+    - {question: slapd/backend, vtype: select, value: MDB}
+
+- name: Install slapd and ldap-utils
+  ansible.builtin.apt:
+    name:
+      - slapd
+      - ldap-utils
+    state: present
+    update_cache: true
+
+- name: Check whether the mdb database entry exists
+  ansible.builtin.command:
+    cmd: ldapsearch -Q -Y EXTERNAL -H ldapi:/// -b cn=config "(olcSuffix={{ ldap_suffix_dn }})" dn
+  register: db_check
+  changed_when: false
+
+- name: Create the full mdb database entry (debconf preseed is unreliable here)
+  ansible.builtin.copy:
+    dest: "/etc/ldap/slapd.d/cn=config/olcDatabase={1}mdb.ldif"
+    content: |
+      dn: olcDatabase={1}mdb,cn=config
+      objectClass: olcDatabaseConfig
+      objectClass: olcMdbConfig
+      olcDatabase: {1}mdb
+      olcDbDirectory: /var/lib/ldap
+      olcSuffix: {{ ldap_suffix_dn }}
+      olcRootDN: cn=admin,dc=kao,dc=family
+      olcRootPW: {{ ldap_admin_password }}
+      olcAccess: {0}to attrs=userPassword by self write by anonymous auth by * none
+      olcAccess: {1}to attrs=shadowLastChange by self write by * read
+      olcAccess: {2}to * by * read
+      olcSyncRepl: rid={{ ldap_consumer_rid }} provider={{ ldap_cluster_uri }} searchbase="{{ ldap_suffix_dn }}" type=refreshAndPersist retry="60 +" bindmethod=simple binddn="{{ ldap_replicator_dn }}" credentials={{ ldap_replicator_password }} tls_cacert=/etc/ldap/internal-ca.crt tls_reqcert=demand filter="(objectclass=*)" schemachecking=on
+    owner: openldap
+    group: openldap
+    mode: "0640"
+  no_log: true
+  when: db_check.stdout.find('olcSuffix') == -1
+  notify: Restart slapd
+
+- name: Deploy internal CA cert for the outbound syncrepl TLS connection
+  ansible.builtin.copy:
+    src: internal-ca.crt
+    dest: /etc/ldap/internal-ca.crt
+    owner: openldap
+    group: openldap
+    mode: "0644"
+  notify: Restart slapd
+
+- name: Inject the syncrepl consumer stanza into slapd.d (offline, idempotent)
+  ansible.builtin.blockinfile:
+    path: "/etc/ldap/slapd.d/cn=config/olcDatabase={1}mdb.ldif"
+    insertbefore: EOF
+    block: |
+      olcSyncRepl: rid={{ ldap_consumer_rid }} provider={{ ldap_cluster_uri }} searchbase="{{ ldap_suffix_dn }}" type=refreshAndPersist retry="60 +" bindmethod=simple binddn="{{ ldap_replicator_dn }}" credentials={{ ldap_replicator_password }} tls_cacert=/etc/ldap/internal-ca.crt tls_reqcert=demand filter="(objectclass=*)" schemachecking=on
+    marker: "# {mark} ANSIBLE MANAGED SYNCREPL BLOCK"
+    mode: "0640"
+  no_log: true
+  when: db_check.stdout.find('olcSuffix') != -1
+  notify: Restart slapd
+
+- name: Load the memberof module (cluster entries carry memberOf)
+  ansible.builtin.blockinfile:
+    path: "/etc/ldap/slapd.d/cn=config/cn=module{0}.ldif"
+    insertbefore: EOF
+    block: |
+      olcModuleLoad: {0}memberof
+    marker: "# {mark} ANSIBLE MANAGED MEMBEROF MODULE"
+    mode: "0640"
+  notify: Restart slapd
+
+- name: Configure the memberof overlay (accepts replicated memberOf values)
+  ansible.builtin.copy:
+    dest: "/etc/ldap/slapd.d/cn=config/olcOverlay={0}memberof,olcDatabase={1}mdb.ldif"
+    content: |
+      dn: olcOverlay={0}memberof,olcDatabase={1}mdb
+      objectClass: olcConfig
+      objectClass: olcOverlayConfig
+      objectClass: olcMemberOf
+      olcOverlay: {0}memberof
+      olcMemberOfDN: cn=groups,dc=kao,dc=family
+      olcMemberOfRefInt: TRUE
+    owner: openldap
+    group: openldap
+    mode: "0640"
+  notify: Restart slapd
+
+- name: Fix slapd.d ownership (files written as root) (files written as root)
+  ansible.builtin.file:
+    path: /etc/ldap/slapd.d
+    state: directory
+    owner: openldap
+    group: openldap
+    recurse: true
+  notify: Restart slapd
+
+- name: Ensure slapd is enabled and running
+  ansible.builtin.systemd:
+    name: slapd
+    enabled: true
+    state: started
+
+- name: Wait for directory to be served
+  ansible.builtin.wait_for:
+    port: 389
+    host: 127.0.0.1
+    timeout: 60
