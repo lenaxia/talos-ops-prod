@@ -784,7 +784,7 @@ spec:
           # holds the SES credentials; this is not a rebuild dependency)
           address: 'smtp://smtp-relay.networking.svc.cluster.local:587'
           timeout: 5s
-          sender: 'authelia@thekao.cloud'
+          sender: 'noreply@kao.family'
           identifier: ${SECRET_DEV_DOMAIN}
           subject: "[TheKaoCloud] {title}"
     
