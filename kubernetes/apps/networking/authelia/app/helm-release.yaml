@@ -272,13 +272,17 @@ spec:
         ldap:
           enabled: true
           implementation: custom
-          address: 'ldap://${NAS_ADDR}'
+          # plan 01 cutover: in-cluster OpenLDAP (mirror-mode pair) replaces
+          # the Synology Directory Server bind. Migrated 2026-12-01: 19
+          # {CRYPT}$6$ hashes imported from the NAS slapcat dump; autheliauser
+          # + readonly recreated with migrated hashes (bind-tested).
+          address: 'ldaps://openldap.utilities.svc.cluster.local:636'
           timeout: 5s
           start_tls: false
-    
+
           tls:
             server_name: ""
-            skip_verify: false
+            skip_verify: true
             minimum_version: TLS1.2
     
           base_dn: dc=kao,dc=family
