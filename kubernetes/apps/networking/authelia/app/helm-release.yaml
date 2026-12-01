@@ -780,15 +780,13 @@ spec:
         ##
         smtp:
           enabled: true
-          address: 'submission://${SECRET_AWS_SMTP_HOST}:${SECRET_AWS_SMTP_PORT}'
+          # plan 07: through the in-cluster relay (no auth — the relay
+          # holds the SES credentials; this is not a rebuild dependency)
+          address: 'smtp://smtp-relay.networking.svc.cluster.local:587'
           timeout: 5s
-          username: ${SECRET_AWS_SMTP_USERNAME}
-          sender: ${SECRET_AWS_SMTP_FROM_ADDR}
+          sender: 'authelia@thekao.cloud'
           identifier: ${SECRET_DEV_DOMAIN}
           subject: "[TheKaoCloud] {title}"
-
-          password:
-            path: "notifier.smtp.password.txt"
     
       identity_providers:
         oidc:
