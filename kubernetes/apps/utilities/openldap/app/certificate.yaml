@@ -19,6 +19,10 @@ spec:
     - openldap-headless.utilities.svc.cluster.local
     - openldap-0.openldap-headless.utilities.svc.cluster.local
     - openldap-replica-0.openldap-headless.utilities.svc.cluster.local
+  # LB address for the Pi syncrepl DR consumer (svc-lb.yaml); slapd TLS
+  # wants a matching CN/SAN or the handshake fails ("unable to get CN")
+  ipAddresses:
+    - 192.168.5.143
   issuerRef:
     name: internal-ca
     kind: ClusterIssuer
