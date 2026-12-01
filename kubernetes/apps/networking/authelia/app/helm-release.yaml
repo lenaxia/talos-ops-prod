@@ -363,6 +363,7 @@ spec:
         - domain:
             - "dsm.${SECRET_DEV_DOMAIN}"
             - "ygg.${SECRET_DEV_DOMAIN}"
+            - "file.${SECRET_DEV_DOMAIN}"
             - "guac.${SECRET_DEV_DOMAIN}"
             - "amole.${SECRET_DEV_DOMAIN}"
           policy: two_factor
@@ -511,11 +512,8 @@ spec:
             # Jellyfin's own login (LDAP plugin, plexaccess group) is the gate.
             # Removed from the one_factor list below 2026-09-30.
             - "jelly.${SECRET_DEV_DOMAIN}"
-            #synology
-            - "drive.${SECRET_DEV_DOMAIN}"
-            - "file.${SECRET_DEV_DOMAIN}"
-            - "moments.${SECRET_DEV_DOMAIN}"
-            - "photos.${SECRET_DEV_DOMAIN}"
+            #synology drive/file/moments/photos bypasses removed 2026-12-01 —
+            # NAS routes stay behind 2FA (dsm/ygg/file in the two_factor rule above)
             #utilities
             - "status.${SECRET_DEV_DOMAIN}"
             - "vault.${SECRET_DEV_DOMAIN}"
@@ -782,11 +780,15 @@ spec:
           enabled: true
           # plan 07: through the in-cluster relay (no auth — the relay
           # holds the SES credentials; this is not a rebuild dependency)
-          address: 'smtp://smtp-relay.networking.svc.cluster.local:587'
+          address: 'submission://smtp-relay.networking.svc.cluster.local:587'
           timeout: 5s
+          username: 'relay'
           sender: 'noreply@kao.family'
           identifier: ${SECRET_DEV_DOMAIN}
           subject: "[TheKaoCloud] {title}"
+
+          password:
+            path: "notifier.smtp.password.txt"
     
       identity_providers:
         oidc:
