@@ -327,7 +327,8 @@ traefik.ingress.kubernetes.io/router.middlewares: networking-chain-authelia@kube
 
 - Default policy: **deny**
 - Admin services (`traefik`, `grafana`, `code`, `sonarr`, `radarr`, etc.): `two_factor` — `group:administrators` only
-- Public bypasses: `vault`, `s3`, `status`, `photos`, `drive`, `w`, `request`
+- Public bypasses: `vault`, `s3`, `status`, `w`, `request` (synology `photos`/`drive`/`moments` bypasses and their ingress chains removed 2026-12-01; `file` moved to `two_factor`)
+- Synology NAS hosts (`dsm`, `ygg`, `file`): `two_factor` — NAS ingresses must stay behind 2FA
 - Scoped bypass: `seerr` — auth surface (`/login`, `/api/v1/auth/oidc/*`, `/api/v1/status`) + static assets only; rest of host is `one_factor` (`kaofamily`/`administrators`) while on the OIDC preview build
 - Local network bypasses: `hass`, `jelly`, `minio`, `ollama`, `ai`, `overseerr`
 - Catchall: `*.${SECRET_DEV_DOMAIN}` → `two_factor`

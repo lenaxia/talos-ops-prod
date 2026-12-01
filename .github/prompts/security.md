@@ -5,7 +5,7 @@ Rules:
 2. Check every one of these areas:
    - **SOPS integrity:** Every `*.sops.yaml` file in scope is fully encrypted (values are `ENC[...]`, `sops:` block present). No decrypted secret files anywhere. No `age.key`, `kubeconfig`, or `talosconfig` committed.
    - **Plaintext credential leaks:** Scan the diff/tree for tokens, API keys, passwords, private keys, session secrets — including in HelmRelease values, comments, README files, docs, hack scripts.
-   - **Authelia coverage:** Every externally-accessible ingress uses `networking-chain-authelia@kubernetescrd` unless there is an explicit, documented public-bypass reason (vault, s3, status, photos, drive, w, request per README-LLM). Missing auth on new services is a finding.
+   - **Authelia coverage:** Every externally-accessible ingress uses `networking-chain-authelia@kubernetescrd` unless there is an explicit, documented public-bypass reason (vault, s3, status, w, request per README-LLM). Synology NAS hosts (dsm/ygg/file) must always be two_factor — no bypasses. Missing auth on new services is a finding.
    - **Cloudflare Tunnel exposure:** Services published via `cloudflared` must be explicitly listed and Authelia-protected. Any silent addition to the tunnel is a finding.
    - **OIDC client secrets:** Every OIDC client under `identity_providers.oidc.clients` in Authelia's config references a `SECRET_<APP>_OAUTH_CLIENT_SECRET` from a SOPS-encrypted secret. No inline secrets.
    - **RBAC:** ClusterRoles, ServiceAccounts, and RoleBindings are least-privilege. `cluster-admin` bindings are almost always wrong. Wildcard `verbs: ["*"]` or `resources: ["*"]` on ClusterRoles is a finding unless justified.
