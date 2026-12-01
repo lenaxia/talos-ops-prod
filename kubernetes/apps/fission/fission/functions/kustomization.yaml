@@ -23,6 +23,7 @@ resources:
   - ./secret-job-scraper-vanta.sops.yaml
   - ./secret-job-scraper-crowdstrike.sops.yaml
   - ./secret-job-scraper-snowflake.sops.yaml
+  - ./externalsecret.yaml
   # PUSHOVER_* moved to ESO/BWS (externalsecret.yaml) after the vars
   # removal broke strict envsubst — re-enabling a scraper should add
   # `pushover-creds` to the Function spec.secrets alongside the
