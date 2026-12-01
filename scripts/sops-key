@@ -1,26 +1,28 @@
 #!/usr/bin/env bash
 # sops-key — materialize SOPS age private keys on demand.
 #
-# Source of truth: Bitwarden vault item "sops-age-keys" (secure note)
-# with attachments talos.key / database.key / apps.key / ci.key.
-# Fallback (dev): ~/.config/sops-age/<scope>.key if present.
-# Materialized keys live in /dev/shm (tmpfs: RAM only, gone on reboot),
-# chmod 600, with a TTL. The goal: keys are not stored at rest on the
-# workstation — they exist only transiently in RAM while in use.
+# Sources (in priority order):
+#   1. BWS (Bitwarden Secrets Manager) — machine token, no interactive auth
+#   2. Password vault (bw CLI + BW_SESSION) — break-glass from any machine
+#   3. Local dir (~/.config/sops-age/) — dev mode, pre-escrow
+#
+# Keys are materialized to /dev/shm (tmpfs: RAM only, gone on reboot),
+# chmod 600, with a TTL (default 8h). Nothing at rest on disk.
 #
 # Usage:
-#   sops-key <talos|database|apps|ci|all>   # prints a keyfile path
-#   sops-key upload                         # seed vault from local keys
-#   sops-key wipe-local                     # remove local at-rest keys
+#   sops-key <scope>      Print the keyfile path (materializes if needed)
+#                         Scopes: talos, database, apps, ci, all
+#   sops-key status       Show cache state and key sources
+#   sops-key purge        Clear the tmpfs cache
 #
-# Requirements: bitwarden CLI (bw) + BW_SESSION (bw unlock). Editing the
-# self-encrypted kubernetes/flux/config/keys/ files needs the 'all' scope.
-# The cluster itself never depends on this: flux decrypts in-cluster with
-# the key secrets committed (self-encrypted) to the repo.
+# The cluster never depends on this: flux decrypts in-cluster from the
+# self-encrypted key secrets committed to the repo (see
+# kubernetes/flux/config/keys/). This tool is for editing secrets locally.
 
 set -euo pipefail
 
-BW_ITEM="sops-age-keys"
+BWS_TOKEN_FILE="${HOME}/.config/bws/bws-talos-ops-prod.token"
+BWS_SECRET_PREFIX="sops-age"
 LOCAL_DIR="${HOME}/.config/sops-age"
 CACHE_DIR="/dev/shm/sops"
 TTL_H="${SOPS_KEY_TTL_H:-8}"
@@ -28,110 +30,150 @@ SCOPES=(talos database apps ci)
 
 fail() { echo "sops-key: $*" >&2; exit 1; }
 
-need_bw_session() {
-  command -v bw >/dev/null 2>&1 || fail "bitwarden CLI (bw) not installed"
-  local st
-  st=$(bw status 2>/dev/null | jq -r '.status' 2>/dev/null) || st=""
-  [ "$st" = "unlocked" ] || fail "bw vault not unlocked — run: export BW_SESSION=\$(bw unlock --raw)"
+have_bws() {
+  [ -f "$BWS_TOKEN_FILE" ] && command -v bws >/dev/null 2>&1
 }
 
-fresh() { # file age in hours < TTL
+have_bw() {
+  command -v bw >/dev/null 2>&1
+}
+
+bw_unlocked() {
+  have_bw || return 1
+  local st
+  st=$(bw status 2>/dev/null | jq -r '.status' 2>/dev/null) || st=""
+  [ "$st" = "unlocked" ]
+}
+
+fresh() {
   local f="$1"
   [ -f "$f" ] || return 1
   local age_h=$(( ( $(date +%s) - $(stat -c %Y "$f") ) / 3600 ))
   [ "$age_h" -lt "$TTL_H" ]
 }
 
+fetch_bws() { # scope -> writes $CACHE_DIR/<scope>.key
+  local sc="$1" out="$CACHE_DIR/$sc.key"
+  mkdir -p "$CACHE_DIR"; chmod 700 "$CACHE_DIR" 2>/dev/null || true
+  local token
+  token=$(cat "$BWS_TOKEN_FILE")
+  local tmp
+  tmp=$(mktemp "$CACHE_DIR/.fetch.XXXXXX")
+  BWS_ACCESS_TOKEN="$token" bws secret list --output json 2>/dev/null \
+    | jq -r --arg key "${BWS_SECRET_PREFIX}-${sc}" '.[] | select(.key==$key) | .value' > "$tmp"
+  if [ ! -s "$tmp" ] || ! grep -q '^AGE-SECRET-KEY-1' "$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  mv "$tmp" "$out"; chmod 600 "$out"
+}
+
 fetch_bw() { # scope -> writes $CACHE_DIR/<scope>.key
   local sc="$1" out="$CACHE_DIR/$sc.key"
   mkdir -p "$CACHE_DIR"; chmod 700 "$CACHE_DIR" 2>/dev/null || true
-  bw sync >/dev/null 2>&1 || fail "bw sync failed"
+  bw sync >/dev/null 2>&1 || true
+  local item_id
+  item_id=$(bw list items --search "sops-age-keys" 2>/dev/null | jq -r '.[0].id // empty')
+  [ -n "$item_id" ] || return 1
   local tmp
   tmp=$(mktemp "$CACHE_DIR/.fetch.XXXXXX")
-  bw get attachment "$sc.key" --item "$BW_ITEM" --output "$tmp" \
-    || { rm -f "$tmp"; fail "attachment $sc.key not found in vault item '$BW_ITEM' (run: sops-key upload)"; }
-  grep -q '^AGE-SECRET-KEY-1' "$tmp" || { rm -f "$tmp"; fail "vault attachment $sc.key is not an age private key"; }
+  bw get attachment "$sc.key" --itemid "$item_id" --output "$tmp" 2>/dev/null \
+    || { rm -f "$tmp"; return 1; }
+  grep -q '^AGE-SECRET-KEY-1' "$tmp" || { rm -f "$tmp"; return 1; }
   mv "$tmp" "$out"; chmod 600 "$out"
 }
 
 materialize() { # scope -> prints path
   local sc="$1"
-  # local at-rest key wins if present (dev mode / pre-migration)
+  local desc=""
+
+  # local at-rest key wins if present (dev mode)
   if [ "$sc" != "all" ] && [ -f "$LOCAL_DIR/$sc.key" ]; then
     echo "$LOCAL_DIR/$sc.key"; return
   fi
+
   if [ "$sc" = "all" ]; then
-    local out="$CACHE_DIR/all.key" need=0 sc2
+    local out="$CACHE_DIR/all.key" sc2
     for sc2 in "${SCOPES[@]}"; do
       if ! fresh "$CACHE_DIR/$sc2.key"; then
         if [ -f "$LOCAL_DIR/$sc2.key" ]; then
           mkdir -p "$CACHE_DIR"; chmod 700 "$CACHE_DIR" 2>/dev/null || true
           cp "$LOCAL_DIR/$sc2.key" "$CACHE_DIR/$sc2.key"; chmod 600 "$CACHE_DIR/$sc2.key"
+        elif have_bws && fetch_bws "$sc2"; then
+          :
+        elif bw_unlocked && fetch_bw "$sc2"; then
+          :
         else
-          need_bw_session; fetch_bw "$sc2"
+          fail "cannot fetch $sc2.key — tried: local, BWS, password vault (bw unlocked?)"
         fi
       fi
     done
-    cat "${SCOPES[@]/#/$CACHE_DIR\/}" > "$out" 2>/dev/null || \
-      cat "$CACHE_DIR/talos.key" "$CACHE_DIR/database.key" "$CACHE_DIR/apps.key" "$CACHE_DIR/ci.key" > "$out"
+    cat "$CACHE_DIR"/talos.key "$CACHE_DIR"/database.key "$CACHE_DIR"/apps.key "$CACHE_DIR"/ci.key > "$out"
     chmod 600 "$out"; echo "$out"; return
   fi
-  # bw-backed single scope
+
+  # single scope
   if ! fresh "$CACHE_DIR/$sc.key"; then
-    need_bw_session; fetch_bw "$sc"
+    if have_bws && fetch_bws "$sc"; then
+      :
+    elif bw_unlocked && fetch_bw "$sc"; then
+      :
+    else
+      fail "cannot fetch $sc.key — tried: local, BWS, password vault (bw unlocked?)"
+    fi
   fi
   echo "$CACHE_DIR/$sc.key"
 }
 
-upload() {
-  need_bw_session
-  local sc
+show_status() {
+  echo "sops-key status:"
+  echo "  cache: $CACHE_DIR (TTL: ${TTL_H}h)"
   for sc in "${SCOPES[@]}"; do
-    [ -f "$LOCAL_DIR/$sc.key" ] || fail "local key missing: $LOCAL_DIR/$sc.key (nothing to upload)"
+    local cached=""
+    if fresh "$CACHE_DIR/$sc.key"; then cached="cached"; fi
+    local local_f=""
+    [ -f "$LOCAL_DIR/$sc.key" ] && local_f="local"
+    local bws=""
+    have_bws && bws="bws"
+    local bw_v=""
+    bw_unlocked && bw_v="vault"
+    printf "  %-12s %s %s %s %s\n" "$sc" "${cached:-—}" "${local_f:-—}" "${bws:-—}" "${bw_v:-—}"
   done
-  bw sync >/dev/null 2>&1 || true
-  local item_id
-  item_id=$(bw get item "$BW_ITEM" 2>/dev/null | jq -r '.id' 2>/dev/null) || item_id=""
-  if [ -z "$item_id" ] || [ "$item_id" = "null" ]; then
-    echo "creating vault item '$BW_ITEM' (secure note)..."
-    bw get template item \
-      | jq -c '.type=2 | .name="'"$BW_ITEM"'" | .secureNote={type:0} | .notes="SOPS age private keys, per scope. See talos-ops-prod kubernetes/flux/config/keys/README.md."'
-    item_id=$(bw get template item \
-      | jq -c '.type=2 | .name="'"$BW_ITEM"'" | .secureNote={type:0} | .notes="SOPS age private keys, per scope."' \
-      | bw encode | bw create item | jq -r '.id')
-    [ -n "$item_id" ] && [ "$item_id" != "null" ] || fail "item creation failed"
-  else
-    echo "vault item exists (id $item_id) — adding missing attachments only"
-  fi
-  for sc in "${SCOPES[@]}"; do
-    bw get attachment "$sc.key" --item "$BW_ITEM" --output /dev/null >/dev/null 2>&1 && {
-      echo "  $sc.key already in vault — skipping"; continue; }
-    bw create attachment --file "$LOCAL_DIR/$sc.key" --item "$item_id" >/dev/null \
-      || fail "attachment upload failed for $sc.key"
-    echo "  uploaded $sc.key"
-  done
-  echo "done. verify with: sops-key all (after rm of local keys, or rely on cache)"
+  echo "  (cached = in tmpfs, local = on disk, bws = token available, vault = bw unlocked)"
 }
 
-wipe_local() {
-  local sc n=0
-  for sc in "${SCOPES[@]}"; do
-    if [ -f "$LOCAL_DIR/$sc.key" ]; then
-      # offer the vault a last chance to have it: refuse to wipe what is not uploaded
-      if command -v bw >/dev/null 2>&1 && bw get attachment "$sc.key" --item "$BW_ITEM" --output /dev/null >/dev/null 2>&1; then
-        rm -f "$LOCAL_DIR/$sc.key"; n=$((n+1)); echo "  removed local $sc.key (present in vault)"
-      else
-        echo "  NOT removing $sc.key — not confirmed in vault (bw unlocked? uploaded?)" >&2
-      fi
-    fi
-  done
-  [ "$n" -eq 4 ] && echo "all four local keys removed; keys now come from Bitwarden only"
-  echo "note: $LOCAL_DIR/old-main-rotated-*.key is retired — delete it manually if you want"
+purge_cache() {
+  rm -rf "$CACHE_DIR"
+  echo "cache cleared: $CACHE_DIR"
 }
 
 case "${1:-}" in
-  upload) upload ;;
-  wipe-local) wipe_local ;;
+  status) show_status ;;
+  purge) purge_cache ;;
   talos|database|apps|ci|all) materialize "$1" ;;
-  *) fail "usage: sops-key <talos|database|apps|ci|all>|upload|wipe-local" ;;
+  *)
+    cat >&2 <<'EOF'
+sops-key — SOPS age key materialization
+
+Usage: sops-key <command>
+
+Commands:
+  talos       Print the path to the talos-scope age key
+  database    Print the path to the database-scope age key
+  apps        Print the path to the apps-scope age key
+  ci          Print the path to the ci-scope age key
+  all         Print the path to a combined keyfile (all four scopes)
+  status      Show cache state and available sources
+  purge       Clear the tmpfs cache
+
+Sources (priority order):
+  1. ~/.config/sops-age/<scope>.key     local (dev mode)
+  2. Bitwarden Secrets Manager          machine token (no auth prompt)
+  3. Bitwarden password vault           bw unlock required (break-glass)
+
+Keys are materialized to /dev/shm (RAM only) with a TTL of 8h.
+The cluster does not depend on this tool — flux decrypts in-cluster.
+EOF
+    exit 1
+    ;;
 esac
