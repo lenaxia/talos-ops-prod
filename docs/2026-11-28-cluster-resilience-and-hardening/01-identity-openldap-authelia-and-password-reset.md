@@ -1,5 +1,12 @@
 # Plan 01 — OpenLDAP, Authelia password reset, and one identity source
 
+**Status 2026-12-01:** Directory layer done — OpenLDAP v2 replication pair live
+(plan 02; 20 users verified on both members), all 16 OIDC client secrets rotated
+to argon2id digests after the incident, and the SMTP relay (plan 07) is live with
+Authelia's notifier wired to it — password reset is unblocked at the transport
+layer (end-to-end reset flow not yet user-verified). Remaining, user-gated: LDAP
+password-hash migration, Authelia flip to the in-cluster LDAP, MFA re-enrollment.
+
 **Goal:** remove Synology from the normal authentication path, make OpenLDAP the durable directory, and allow Authelia users to reset passwords without maintaining a second set of user passwords or Traefik basic-auth credentials.
 
 ## Current state and why it conflicts with the requirement

@@ -8,9 +8,12 @@ vault- or key-backed, nothing plaintext on disk. Live tooling inventory:
   ~/.talos/config; kubeconfig admin certs (~1y expiry — renew per plan 09 §admin).
 - sops: three builds installed (brew 3.13.3 keeps --set/--unset flag form;
   /usr/local/bin 3.13.3 does NOT) — scripts pin via SOPS_BIN resolution
-  (scripts/rotate-*.sh). Age keys are NOT on disk: `sops-key <scope>` fetches
-  from the vault wrapper into a /dev/shm TTL file (talos/database/apps/ci scopes;
-  plan 05 §1B). Per-scope .envrc direnv files activate the right scope per dir.
+  (scripts/rotate-*.sh). Age keys are NOT on disk: `sops-key <scope>` pulls
+  BWS-first (machine token — no unlock prompt) with password-vault fallback
+  into a /dev/shm TTL file (talos/database/apps/ci scopes; plan 05 §1B).
+  ~/.config/direnv/direnvrc (copy of scripts/direnvrc.example) exports
+  SOPS_KEY_* per scope, so the per-scope .envrc files select the right key
+  on every cd — the daily workflow has zero manual steps.
 - Bitwarden: workstation BWS access token at ~/.config/bws/bws-talos-ops-prod.token
   (BWS is the source of truth for ESO-managed provider secrets; break-glass store).
 - Rotation dispatch: scripts/rotate-secret.sh (+catalog) is the only sanctioned
@@ -19,6 +22,10 @@ vault- or key-backed, nothing plaintext on disk. Live tooling inventory:
 - Boundary rules that bit us before (plan 04): no broad Secret reads for runner/web
   RBAC; kube-state-metrics secrets collector off; audit log alerts on unexpected
   secret reads (SecretReadsUnexpected / SopsAgeKeyRead).
+**Status 2026-12-01:** Items 1 (no plaintext age key on any disk — BWS + vault
+escrow, local wiped), 3 (Guacamole SSH key scoped and source-restricted), and 6
+(transcript hygiene — log redaction covers the cluster side) are done. Remaining:
+item 2 (SSH access inventory + re-key) and item 5 (sshd hardening verification).
 **Why this exists:** workstation-side leak channels (SSH access from other machines, a
 Guacamole-held SSH key, unlogged secret reads) are the plausible path by which the
 SOPS age key left the operator environment. Plans 05/08 move the keys off the box; this

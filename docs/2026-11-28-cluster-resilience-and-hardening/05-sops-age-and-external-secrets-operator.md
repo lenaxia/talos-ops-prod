@@ -1,6 +1,6 @@
 # Plan 05 — Scoped SOPS, age-key separation, and selected ESO use
 
-**Status 2026-11-30:** COMPLETE. Four scoped age keys, 113 files re-wrapped and verified, KS decryption wiring, and workstation tooling: scripts/sops-key (vault-backed on-demand keys, /dev/shm TTL) + per-scope .envrc direnv files. Escrow: Bitwarden SaaS vault + planned offline copy.
+**Status 2026-12-01:** COMPLETE. Four scoped age keys, 113 files re-wrapped and verified, KS decryption wiring, and workstation tooling: scripts/sops-key (BWS-first retrieval via the machine token — no vault unlock for daily use — with password-vault fallback, /dev/shm TTL cache) + per-scope .envrc direnv files + committed scripts/direnvrc.example for workstation wiring. Escrow: BWS (`sops-age-talos/database/apps/ci`) and the Bitwarden password vault (`sops-age-keys`, break-glass, MFA-gated); all local disk copies wiped. §1A's SOPS_AGE_KEY-env form was superseded by SOPS_AGE_KEY_FILE on /dev/shm with TTL. Phase 4 offline encrypted copy still pending (physical session).
 **Status 2026-11-30 (Phase 3):** EXECUTED — 30 BWS keys / 19 ExternalSecrets live for provider-rotated and shared credentials; rotation dispatch in scripts/rotation-catalog.yaml covers every secret; vars file decomposed to the §1D endgame. Cluster-internal/boot-required secrets stay sops per §4 (recorded decision reaffirmed); authelia block deferred to post-cutover. See docs/worklog-20261130-eso-migration-and-rotation-db.md.
 
 **Goal:** reduce the current “one age key = whole cluster” failure mode without replacing everything at once.
