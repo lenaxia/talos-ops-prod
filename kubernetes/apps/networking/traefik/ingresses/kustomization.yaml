@@ -8,10 +8,10 @@ resources:
   - proxmox.yaml
   - synology-dsm.yaml
   - synology-ygg.yaml
-  #- synology-file.yaml
-  #- synology-photos.yaml
-  #- synology-drive.yaml
-  #- synology-moments.yaml  # disabled 2026-10-31: unauthenticated chain (no authelia), fronts DSM on 192.168.0.120 during active C3RB3R ransomware campaign (CVE-2026-13639/13684)
+  # synology-file/photos/drive/moments ingresses + chains deleted 2026-12-01:
+  # photos/drive/moments were unauthenticated during the C3RB3R ransomware
+  # campaign on Synology DSM (CVE-2026-13639/13684); file is now two_factor in
+  # the Authelia ACL. Reintroduce only with networking-chain-authelia.
   - portainer.yaml
     #- phpmyadmin.yaml
     #- plex.yaml
