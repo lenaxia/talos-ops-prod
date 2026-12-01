@@ -187,7 +187,11 @@ UI-configured — operator flips it, then NAS LDAP service goes off.
 
 **Verification:** autheliauser binds with the exact sops-held password against
 the in-cluster server (CRYPT verify works); wrong-password = 49; 19 entries
-carry migrated hashes. Awaiting one real family login.
+carry migrated hashes. **ACCEPTANCE PASSED 2026-12-01: real user login through
+Authelia with the pre-migration NAS password — the cutover is transparent.**
+Plan 01 phase 2 (password migration + authelia cutover) COMPLETE. Remaining:
+Jellyfin LDAP plugin -> in-cluster host (UI), then disable the Synology LDAP
+service; password-reset flow is live (SMTP relay) for any stragglers.
 
 **Tooling lessons:** sops -d on a k8s secret YAML emits the whole YAML (twice
 embedded it as a value by mistake — extract the embedded TOML first); alpine/k8s
