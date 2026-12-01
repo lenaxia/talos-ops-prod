@@ -51,7 +51,10 @@ spec:
               SMTPRELAY_ALLOWED_NETS: '10.69.0.0/16 192.168.3.0/24'
               # plan 07 initial sender policy: only family-domain recipients
               # until personal domains are approved at cutover
-              SMTPRELAY_ALLOWED_RECIPIENTS: '@${SECRET_DEV_DOMAIN}$'
+              # any recipient — the NetworkPolicy already limits who can
+              # connect (pod network + ops VM only); alert/notification
+              # emails need to reach external addresses
+              SMTPRELAY_ALLOWED_RECIPIENTS: '.*'
               SMTPRELAY_MAX_RECIPIENTS: '10'
               SMTPRELAY_HOSTNAME: 'smtp-relay.networking.svc.cluster.local'
               SMTPRELAY_LOG_FORMAT: 'json'
