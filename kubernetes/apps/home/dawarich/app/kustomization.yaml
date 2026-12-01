@@ -6,5 +6,5 @@ kind: Kustomization
 namespace: home
 resources:
   - externalsecret.yaml
-- helm-release.yaml
-- secret.sops.yaml
+  - helm-release.yaml
+  - secret.sops.yaml
