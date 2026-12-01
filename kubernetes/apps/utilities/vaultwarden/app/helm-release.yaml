@@ -48,6 +48,8 @@ spec:
                   name: vaultwarden-admin
             env:
               DATA_FOLDER: config
+              # trust the internal SMTP relay's CA for STARTTLS
+              SSL_CERT_FILE: /smtp-ca/ca.crt
               DOMAIN: https://vault.${SECRET_DEV_DOMAIN}
               ROCKET_PORT: 8080
               TZ: ${TIMEZONE}
@@ -111,6 +113,12 @@ spec:
         className: traefik
 
     persistence:
+      smtp-ca:
+        type: configMap
+        name: smtp-relay-ca
+        globalMounts:
+          - path: /smtp-ca
+            readOnly: true
       config:
         enabled: true
         existingClaim: vaultwarden-config-volume

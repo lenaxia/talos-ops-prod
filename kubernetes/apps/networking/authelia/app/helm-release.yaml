@@ -96,6 +96,13 @@ spec:
       pullSecrets:
         - ghcr-secret
 
+    persistence:
+      smtp-ca:
+        type: configMap
+        name: smtp-relay-ca
+        globalMounts:
+          - path: /smtp-ca
+            readOnly: true
     service:
       type: LoadBalancer
       port: 80

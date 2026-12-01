@@ -4,6 +4,7 @@ commonLabels:
   app.kubernetes.io/name: &app authelia
   app.kubernetes.io/instance: *app
 resources:
+  - smtp-ca.yaml
   - helm-release.yaml
   - ingress.yaml
   - secret.sops.yaml
