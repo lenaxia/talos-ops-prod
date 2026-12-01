@@ -27,9 +27,9 @@ secrets:
   # file (application.yml) — grep-based client-ks detection can't see it
   oidc-komga:        {handler: oidc, params: {client-id: komga, ks: cluster-media-komga}}
   oidc-litellm:      {handler: oidc, params: {client-id: litellm, bws-key: oidc-litellm-client-secret}}
-  oidc-dawarich:     {handler: oidc, params: {client-id: dawarich}}
+  oidc-dawarich:     {handler: oidc, params: {client-id: dawarich, bws-key: oidc-dawarich-client-secret}}
   oidc-immich:       {handler: oidc, params: {client-id: immich, bws-key: oidc-immich-client-secret}}
-  oidc-opengist:     {handler: oidc, params: {client-id: opengist}}
+  oidc-opengist:     {handler: oidc, params: {client-id: opengist, bws-key: oidc-opengist-client-secret}}
   oidc-mealie:       {handler: oidc, params: {client-id: mealie, bws-key: oidc-mealie-client-secret}}
   oidc-llmsafespaces: {handler: oidc, params: {client-id: llmsafespaces, vars-prefix: LLMSPACES}}
 

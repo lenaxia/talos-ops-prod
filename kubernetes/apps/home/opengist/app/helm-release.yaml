@@ -50,6 +50,8 @@ spec:
             envFrom:
               - secretRef:
                   name: *app
+              - secretRef:
+                  name: opengist-oidc
             resources:
               requests:
                 cpu: 50m
