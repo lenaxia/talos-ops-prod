@@ -5,4 +5,5 @@ resources:
   - ./helm-release.yaml
   - ./secret.sops.yaml
   - ./configmap-js-patch.yaml
+  - ./smtp-ca.yaml
   - ./externalsecret.yaml
