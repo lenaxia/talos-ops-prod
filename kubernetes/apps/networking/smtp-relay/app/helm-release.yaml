@@ -55,6 +55,11 @@ spec:
               # connect (pod network + ops VM only); alert/notification
               # emails need to reach external addresses
               SMTPRELAY_ALLOWED_RECIPIENTS: '.*'
+              # SMTP AUTH: incoming connections must present credentials
+              # from the allowed_users file (BWS: relay-smtp-auth).
+              # Apps sending through the relay use these as
+              # SMTP_USERNAME/SMTP_PASSWORD.
+              SMTPRELAY_ALLOWED_USERS: /allowed_users
               SMTPRELAY_MAX_RECIPIENTS: '10'
               SMTPRELAY_HOSTNAME: 'smtp-relay.networking.svc.cluster.local'
               SMTPRELAY_LOG_FORMAT: 'json'
@@ -101,3 +106,10 @@ spec:
         ports:
           smtp:
             port: 587
+    persistence:
+      relay-users:
+        type: secret
+        name: smtp-relay-users
+        globalMounts:
+          - path: /allowed_users
+            subPath: allowed_users
