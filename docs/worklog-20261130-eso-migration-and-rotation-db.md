@@ -114,6 +114,19 @@ errors); (2) my email-route edit clobbered the KubeNode pushover route (edit
 anchor matched the wrong pushover block) — restored; (3) the duplicate
 pushover-critical route it created is gone (v93 upgrade verified the route tree).
 
+## Same-day: opengist + dawarich OIDC — migratable set complete
+
+The remaining 8 clients split on inspection: opengist (OG_OIDC_SECRET) and
+dawarich (OIDC_CLIENT_SECRET) hold app-side plaintexts in their own sops
+secrets -> migrated (per-app oidc ExternalSecrets, second envFrom entry,
+catalog bws-keys; rotation now one-click for 10/16 clients). The other six
+(overseerr, seerr, minio, komga, tailscale, llmsafespaces) store the client
+secret in app-internal config stores (UI/console-configured) — no git-side
+target exists; their vars plaintexts are the rotation reference copies and
+STAY deliberately (rotation = script updates authelia hash + operator re-enters
+the value in each app UI). Cleanup ledger += drop OPENGIST/DAWARICH plaintexts
+from their sops files and the vars file after soak.
+
 ## Post-soak verification (due ~2026-12-01)
 
 - [ ] cloudflare-ddns next hourly run: HTTP 200 from Cloudflare API
