@@ -104,8 +104,15 @@ spec:
                             value: /snapshots/{{ namespace }}/{{ appName }}/{{ claimName }}/cache
                           - name: KOPIA_LOG_DIR
                             value: /snapshots/{{ namespace }}/{{ appName }}/{{ claimName }}/logs
+                          # repo password via the ESO ClusterExternalSecret
+                          # kopia-repo-password (BWS key of the same name).
+                          # The old literal "none" died with the 2026-11-30
+                          # repository-password rotation (plan 06).
                           - name: KOPIA_PASSWORD
-                            value: "none"
+                            valueFrom:
+                              secretKeyRef:
+                                name: kopia-repo-password
+                                key: password
                           - name: KOPIA_CONFIG_PATH
                             value: "/config/repository.config"
                           - name: KOPIA_PERSIST_CREDENTIALS_ON_CONNECT

@@ -6,3 +6,4 @@ kind: Kustomization
 resources:
   - cluster-secret-store.yaml
   - pilot-externalsecret.yaml
+  - cluster-externalsecret-kopia.yaml
