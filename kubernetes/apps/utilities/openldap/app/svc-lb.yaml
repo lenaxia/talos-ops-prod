@@ -1,0 +1,22 @@
+---
+# plan 01 DR: LAN-routable LDAPS for the out-of-cluster syncrepl consumer
+# (dns01/dns02 Pi replicas, ansible role ldap-replica). Cilium BGP assigns
+# the address from the 192.168.5.x pool (same as the database LBs).
+apiVersion: v1
+kind: Service
+metadata:
+  name: openldap-ldaps-lb
+  namespace: utilities
+  labels:
+    app.kubernetes.io/name: &app openldap
+    app.kubernetes.io/instance: *app
+spec:
+  type: LoadBalancer
+  selector:
+    # selects BOTH mirror-mode members (same shared marker as the headless svc)
+    ldap.thekao.family/directory: 'true'
+  ports:
+    - name: ldaps
+      port: 636
+      targetPort: 6360
+      protocol: TCP
