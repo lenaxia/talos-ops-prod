@@ -71,6 +71,8 @@ spec:
             envFrom:
               - secretRef:
                   name: *appname
+              - secretRef:
+                  name: dawarich-oidc
             env:
               - name: RAILS_ENV
                 value: production
