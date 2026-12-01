@@ -158,6 +158,39 @@ First-ever successful run: runner SAs denied, grafana denied, zero unexpected
 cluster-wide secrets-list SAs, cluster-admin held only by system:masters + flux
 reconciler.
 
+## Same-day: identity cutover — NAS LDAP passwords migrated into in-cluster OpenLDAP (plan 01 phase 2)
+
+**What worked:** the 2026-11-29 migration job moved entries WITHOUT passwords
+(bind: autheliauser, which Synology ACLs bar from userPassword). Passwords
+extracted via `slapcat` on the NAS (LDAP exposes NO hashes for ANY DN — even
+admin; authAuthority=;basic;) -> tar to workstation -> in-cluster one-off
+osixia slapcat against the copied data dir (trips fixed en route: syncprov
+overlay missing, CRC32 checksums, back_bdb module load, olcAccess strip) ->
+id2entry.bdb parse via db5.3_dump when slapcat hit data incompatibilities.
+**24 entries = 20 users {CRYPT} $6$ (SHA-512 crypt — NOT SSHA as plan 01
+assumed; Debian libxcrypt verifies it, bind-tested) + 2 samba machine accounts
++ autheliauser/readonly service DNs.** Imported: 17 family/service users
+(modified), autheliauser + readonly recreated with hashes, lola-poo/mike/
+replicator confirmed passwordless ON THE NAS TOO (pre-existing).
+
+**Cutover consumers:** authelia backend -> ldaps://openldap.utilities:636
+(skip_verify for the internal-ca cert — internal-root-ca == smtp-relay-ca,
+fingerprint-verified); vaultwarden-ldap sync -> in-cluster ldaps with
+SSL_CERT_FILE trust (its `ssl_allow_invalid_certs` is an unknown serde field —
+rejected) + the service port (:8080) + post-rotation admin token. Sync verified
+green (bind, group iteration, 0 invites needed). Jellyfin's direct NAS bind is
+UI-configured — operator flips it, then NAS LDAP service goes off.
+
+**Verification:** autheliauser binds with the exact sops-held password against
+the in-cluster server (CRYPT verify works); wrong-password = 49; 19 entries
+carry migrated hashes. Awaiting one real family login.
+
+**Tooling lessons:** sops -d on a k8s secret YAML emits the whole YAML (twice
+embedded it as a value by mistake — extract the embedded TOML first); alpine/k8s
+kubectl --as is broken; sops 3.13 flag-form only on the brew build; subPath
+secret mounts + fresh pods can still race kubelet cache — delete pods after
+secret flips.
+
 ## Post-soak verification (due ~2026-12-01)
 
 - [ ] cloudflare-ddns next hourly run: HTTP 200 from Cloudflare API
