@@ -58,14 +58,21 @@ spec:
               spec:
                 template:
                   spec:
+                    volumes:
+                      - name: smtp-ca
+                        configMap:
+                          name: smtp-relay-ca
                     containers:
                       - name: authelia
+                        volumeMounts:
+                          - name: smtp-ca
+                            mountPath: /smtp-ca
+                            readOnly: true
                         env:
                           # SMTP relay STARTTLS trust: append the internal CA
-                          # (persistence.smtp-ca → /smtp-ca) to the system roots.
-                          # SSL_CERT_DIR appends; SSL_CERT_FILE would REPLACE the
-                          # system store and break outbound TLS (Duo etc.) —
-                          # the vaultwarden SSL_CERT_FILE lesson.
+                          # (/smtp-ca) to the system roots. SSL_CERT_DIR appends;
+                          # SSL_CERT_FILE would REPLACE the system store and break
+                          # outbound TLS (Duo etc.) — the vaultwarden lesson.
                           - name: SSL_CERT_DIR
                             value: /smtp-ca:/etc/ssl/certs
                     topologySpreadConstraints:
@@ -106,13 +113,12 @@ spec:
       pullSecrets:
         - ghcr-secret
 
-    persistence:
-      smtp-ca:
-        type: configMap
-        name: smtp-relay-ca
-        globalMounts:
-          - path: /smtp-ca
-            readOnly: true
+    # NOTE: smtp-ca is NOT here — chart 0.11.6's values schema rejects
+    # unknown persistence keys ("additional properties 'smtp-ca' not
+    # allowed"), which silently failed every helm upgrade after the block
+    # was first added, so the CA was never actually mounted. The volume +
+    # mount + SSL_CERT_DIR env are injected via the postRender patch
+    # below instead.
     service:
       type: LoadBalancer
       port: 80
