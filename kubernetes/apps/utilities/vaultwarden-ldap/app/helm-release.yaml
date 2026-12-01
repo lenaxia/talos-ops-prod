@@ -34,6 +34,9 @@ spec:
             env:
               TZ: ${TIMEZONE}
               CONFIG_PATH: /config.toml
+              # in-cluster ldaps (openldap) uses the internal CA — trust it for
+              # the ldap3 native-tls handshake (plan 01 cutover)
+              SSL_CERT_FILE: /etc/ssl/internal/ca.crt
             resources:
               requests:
                 cpu: 10m
@@ -47,6 +50,13 @@ spec:
 
         primary: true
     persistence:
+      internal-ca:
+        enabled: true
+        type: configMap
+        name: smtp-relay-ca
+        globalMounts:
+          - path: /etc/ssl/internal
+            readOnly: true
       config-toml:
         enabled: true
         type: secret
