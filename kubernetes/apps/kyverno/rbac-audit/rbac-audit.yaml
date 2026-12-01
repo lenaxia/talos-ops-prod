@@ -76,22 +76,25 @@ spec:
                   echo "=== ClusterRoleBindings referencing cluster-admin ==="
                   kubectl get clusterrolebindings -o json | jq -r '.items[] | select(.roleRef.name=="cluster-admin") | .metadata.name + " -> " + (.subjects | map(.kind + ":" + (.name // "?") + "@" + (.namespace // "")) | join(", "))'
                   echo "=== Runner SAs: secret access (expect no) ==="
+                  # direct probes: kubectl auth can-i --as is broken in the
+                  # alpine/k8s image (impersonated SSAR falls back to
+                  # localhost:8080 / hangs — verified 2026-11-30)
                   for ns in actions-runner-system gokore-ci; do
                     for sa in gokore-runner-gha-rs-kube-mode ai-trading-runner-gha-rs-kube-mode; do
-                      for verb in list get create; do
-                        r=$(kubectl auth can-i $verb secrets -n $ns --as=system:serviceaccount:$ns:$sa 2>&1)
-                        [ "$r" = "yes" ] && echo "FAIL: $ns/$sa can $verb secrets"
-                      done
+                      out=$(timeout 20 kubectl get secrets -n $ns --as=system:serviceaccount:$ns:$sa 2>&1)
+                      case "$out" in *Forbidden*) ;; *) echo "FAIL: $ns/$sa can read secrets: $(echo "$out" | head -1)";; esac
                     done
                   done
                   echo "=== Grafana SA: secret access (expect no) ==="
-                  kubectl auth can-i get secrets --as=system:serviceaccount:monitoring:grafana | grep -v "^no$" || echo "OK: denied"
+                  out=$(timeout 20 kubectl get secrets -n monitoring --as=system:serviceaccount:monitoring:grafana 2>&1)
+                  case "$out" in *Forbidden*) echo "OK: denied";; *) echo "FAIL: grafana SA can read secrets: $(echo "$out" | head -1)";; esac
                   echo "=== SAs bound to cluster-wide secrets list/watch (expect allowlist only) ==="
                   kubectl get clusterrolebindings -o json > /tmp/crb.json
                   kubectl get clusterroles -o json > /tmp/cr.json
                   LEAKS=$(jq -r '
                     (input.items | map({(.metadata.name): .}) | add) as $roles
                     | .items[]
+                    | select(.roleRef.name != null)
                     | .roleRef.name as $rn
                     | ($roles[$rn].rules // []) as $rules
                     | select(any($rules[]; ((.resources // []) | index("secrets")) and
