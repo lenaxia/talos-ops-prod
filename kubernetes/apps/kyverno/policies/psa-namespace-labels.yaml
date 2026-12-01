@@ -24,6 +24,11 @@ metadata:
 spec:
   # v1 API: mutate happens at namespace create/update (admission); the
   # three manifest-less namespaces were also labeled live once.
+  # mutateExistingOnPolicyUpdate (2026-12-01): also re-labels namespaces
+  # that exist before this policy applies — on a rebuild, chart-created
+  # namespaces (cilium-secrets etc.) may appear before kyverno is ready;
+  # this makes labeling self-healing instead of a one-shot live task.
+  mutateExistingOnPolicyUpdate: true
   rules:
     - name: enforce-restricted-clean-namespaces
       match:
@@ -42,6 +47,23 @@ spec:
           metadata:
             labels:
               pod-security.kubernetes.io/enforce: restricted
+    - name: longhorn-system-privileged-exemption
+      # Documented exemption, now persisted: the longhorn chart renders no
+      # Namespace object (flux createNamespace creates it unlabeled), so
+      # the privileged labels were live-only until this rule.
+      match:
+        any:
+          - resources:
+              kinds: ["Namespace"]
+              names:
+                - longhorn-system
+      mutate:
+        patchStrategicMerge:
+          metadata:
+            labels:
+              pod-security.kubernetes.io/enforce: privileged
+              pod-security.kubernetes.io/audit: privileged
+              pod-security.kubernetes.io/warn: privileged
     - name: audit-warn-restricted
       match:
         any:
