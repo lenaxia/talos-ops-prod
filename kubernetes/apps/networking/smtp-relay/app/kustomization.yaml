@@ -10,4 +10,5 @@ resources:
   - externalsecret.yaml
   - externalsecret-users.yaml
   - helm-release.yaml
+  - certificate.yaml
   - networkpolicy.yaml

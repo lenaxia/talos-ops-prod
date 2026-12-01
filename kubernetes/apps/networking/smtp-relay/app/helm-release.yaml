@@ -60,6 +60,9 @@ spec:
               # Apps sending through the relay use these as
               # SMTP_USERNAME/SMTP_PASSWORD.
               SMTPRELAY_ALLOWED_USERS: /allowed_users
+              # STARTTLS required for AUTH (cert from internal-ca)
+              SMTPRELAY_LOCAL_CERT: /relay-tls/tls.crt
+              SMTPRELAY_LOCAL_KEY: /relay-tls/tls.key
               SMTPRELAY_MAX_RECIPIENTS: '10'
               SMTPRELAY_HOSTNAME: 'smtp-relay.networking.svc.cluster.local'
               SMTPRELAY_LOG_FORMAT: 'json'
@@ -107,6 +110,11 @@ spec:
           smtp:
             port: 587
     persistence:
+      relay-tls:
+        type: secret
+        name: smtp-relay-tls
+        globalMounts:
+          - path: /relay-tls
       relay-users:
         type: secret
         name: smtp-relay-users
