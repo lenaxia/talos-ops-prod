@@ -202,6 +202,31 @@ kubectl --as is broken; sops 3.13 flag-form only on the brew build; subPath
 secret mounts + fresh pods can still race kubelet cache — delete pods after
 secret flips.
 
+## Same-day: LDAP DR replicas on the DNS Pis (plan 01/09 hardening)
+
+dns01 + dns02 now run slapd as **syncrepl consumers of the in-cluster
+directory** (cluster -> Pi, one-way) over LDAPS via the new LAN-routable
+LoadBalancer (192.168.5.143:636, Cilium BGP pool; cert gained the LB IP SAN).
+Consumer binds cn=replicator (osixia's replication-readonly account; its
+in-cluster password rotated to the ansible-vault value). Final state: 22/22
+entries incl. userPassword hashes on BOTH Pis (verified with the local admin
+bind — anonymous reads are ACL-blocked by design). Both Pis dist-upgraded
+clean (0 upgradable).
+
+**DR runbook (plan 09):** after total cluster loss, either Pi serves the
+complete directory (`ldaps://<dns-pi>:636`, bind autheliauser/replicator creds
+from the ansible vault) — rebuilt-cluster users keep their passwords. To
+re-seed the rebuilt cluster: slapcat on the Pi (root) -> import, or flip the
+syncrepl direction temporarily.
+
+**Ansible notes:** group vars need the dir+main.yaml form (top-level
+<group>.yaml didn't load); cn=config ONLINE writes fail with 53 on this Debian
+slapd build even for full-manage peercred -> offline slapd.d editing (no
+checksums on Debian); kubectl --as impersonation broken in alpine/k8s;
+vault-pass: ansible/.vault-pass (0600, gitignored) — ESCROW in Bitwarden.
+Cluster-side changes committed: svc-lb.yaml, cert IP SAN, replicator password
+rotation (ldappasswd, value in ansible vault only).
+
 ## Post-soak verification (due ~2026-12-01)
 
 - [ ] cloudflare-ddns next hourly run: HTTP 200 from Cloudflare API
