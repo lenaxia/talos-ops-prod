@@ -1,20 +1,21 @@
 # Plan 09 — Control-plane quorum restoration (Phase 0a)
 
 **Date:** 2026-11-29
-**Status:** runbook + live state (2026-11-30). cp-01 remains OUT of the cluster
-since its RAM failure (2026-07 worklog); etcd is a 2-member set on cp-00 + cp-02 —
-quorum tolerates ZERO further failures (INV-8 violated). Live facts:
-`talosctl --nodes cp-00 etcd member list` → cp-00 98e7c58b91325baa (non-leader,
-650MB DB, 224MB in use / 34% — defrag-reclaimable), leader on cp-02, etcd 3.6.7,
-no alarms. cp-01 rejoins ONLY after its RAM is replaced. The detailed node-by-node
-runbook still lives in the private master; this file carries the gated-work order.
-
-**HARD GATE (2026-11-30):** at two members, quorum tolerates zero failures — do NOT
-run `etcd defrag`, the all-Secrets rewrite, or any node-roll work until cp-01 has
-rejoined and `etcd member list` shows three healthy members. Plan 09's earlier
-"post-restore unblocked" wording applied to the cp-02 recovery only; the Phase 8
-etcd work re-gates on full quorum.
-**Prerequisite:** physical access to the cluster site
+**Status 2026-12-02:** COMPLETE. cp-01's RAM was replaced; after one flap cycle
+during bring-up (crashed ~2 min after first Ready — watch for recurrence), the
+node came up stable but its disk held etcd data from the PRE-recovery cluster
+(cluster-ID mismatch against the live cluster, which had been re-bootstrapped
+after the 2026-07 quorum loss). Fix: pre-flight etcd snapshot off-cluster
+(hash 45d5b938, rev 1101750883), then
+`talosctl reset --graceful=false --system-labels-to-wipe EPHEMERAL --reboot`
+(wipes /var/lib/etcd, keeps STATE/identity) — the node then auto-joined as a NEW
+voting member (6ca942511e3a6ccc). Live state: three members (cp-00, cp-01,
+cp-02), raft index/applied in sync, no alarms, all control-plane static pods
+running, node Ready and schedulable. Post-restore step 1 EXECUTED same session:
+etcd defrag on all three members, leader forfeited first (662 MB → 207 MB each,
+100% in use) — the 1372 §5 plaintext-Secret-byte purge is done. **The HARD GATE
+below is LIFTED** — node-roll work, the plan 08 secretbox rollout + rewrite, and
+the plan 05 Phase 4 offline escrow are unblocked.**Prerequisite:** physical access to the cluster site
 **Gates:** Phase 8 (secretbox rollout, secret rewrite, etcd defrag) and all node-roll work
 
 ## When this plan applies

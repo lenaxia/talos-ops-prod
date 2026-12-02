@@ -14,7 +14,7 @@ detail. Summary:
 | 06 network/PSA/backups | complete; promote-to-enforce backlog |
 | 07 SMTP relay | complete (smtprelay + SES; deviations recorded in-plan) |
 | 08 encryption at rest | etcd secretbox live; node-disk LUKS blocked on physical access |
-| 09 quorum restore | blocked on physical access (cp-01) |
+| 09 quorum restore | complete (2026-12-02: cp-01 rejoined + defrag done; gate lifted) |
 | 10 workstation boundary | live runbook; age keys off-disk; SSH inventory pending |
 **Companion context:** incident and rotation worklogs (kept private; not in this repository)
 
