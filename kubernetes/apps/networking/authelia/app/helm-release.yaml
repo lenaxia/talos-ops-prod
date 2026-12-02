@@ -757,13 +757,14 @@ spec:
         ##
         redis:
           enabled: true
-          # dedicated RedisFailover (spotahome redis-operator, kubernetes/apps/
-          # networking/authelia-redis). host/port point at the SENTINEL service
-          # and authelia speaks the sentinel protocol via high_availability, so
-          # it follows elected masters — the piece the 2026-07 shared-redis HA
-          # teardown (PR #1962) was missing (clients hardcoded to
-          # redis-primary never followed elections).
-          host: rfs-authelia-redis.networking.svc.cluster.local
+          # dedicated session store: ot-container-kit RedisReplication
+          # 'authelia-redis' + RedisSentinel 'authelia-sentinel' (see
+          # kubernetes/apps/networking/authelia-redis). host/port point at the
+          # SENTINEL service and authelia speaks the sentinel protocol via the
+          # AUTHELIA_SESSION_REDIS_HIGH_AVAILABILITY_SENTINEL_NAME env patch
+          # below, so it follows elected masters — the piece the 2026-07
+          # shared-redis HA teardown (PR #1962) was missing.
+          host: authelia-sentinel-sentinel.networking.svc.cluster.local
           port: 26379
           username: ""
           database_index: 0
