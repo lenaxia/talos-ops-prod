@@ -19,6 +19,11 @@ metadata:
       edit when keys are available).
 spec:
   clusterSize: 3
+  # longhorn CSI runs on workers only (the old app-template instance had the
+  # same selector) — without this the STS can land on a CP node and the PVC
+  # can never attach ("CSINode cp-01 does not contain driver longhorn.io")
+  nodeSelector:
+    node-role.kubernetes.io/worker: "true"
   podSecurityContext:
     runAsUser: 1000
     fsGroup: 1000
