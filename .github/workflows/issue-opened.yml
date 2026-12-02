@@ -23,8 +23,8 @@ permissions:
 
 jobs:
   respond:
-    uses: lenaxia/ai-workflows/.github/workflows/issue-opened.yml@v0.2.29
+    uses: lenaxia/ai-workflows/.github/workflows/issue-opened.yml@main
     secrets: inherit
     with:
-      version: v0.2.29
+      version: main
       project_name: talos-ops-prod
