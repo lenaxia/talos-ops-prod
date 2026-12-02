@@ -55,6 +55,9 @@ metadata:
 spec:
   provider:
     kubernetes:
+      # the handoff Secret lives in flux-system (validation + reads both
+      # target this namespace — ESO checks a SelfSubjectRulesReview here)
+      remoteNamespace: flux-system
       server:
         url: https://kubernetes.default.svc
         caProvider:
