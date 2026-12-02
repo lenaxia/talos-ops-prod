@@ -23,8 +23,7 @@ spec:
   valuesFrom:
     - kind: Secret
       name: authelia-oidc-clients
-      valuesKey: clients.json
-      targetPath: identity_providers.oidc.clients
+      valuesKey: clients.yaml
   install:
     createNamespace: true
     remediation:
