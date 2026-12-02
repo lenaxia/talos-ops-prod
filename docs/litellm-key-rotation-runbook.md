@@ -19,6 +19,33 @@ scripts/rotate-secret.sh litellm-key-mamahuhu      # catalog-driven: generate + 
 scripts/rotate-litellm-key.sh test sops:kubernetes/apps/home/mamahuhu/app/secret.sops.yaml:litellm-api-key
 scripts/rotate-litellm-key.sh rotate mamahuhu --days 30 --test   # ad-hoc, prints the key once
 scripts/rotate-litellm-key.sh delete mamahuhu      # finish: retire old, rename new back
+scripts/rotate-litellm-key.sh sync mamahuhu        # re-sweep late-flushed usage logs
+```
+
+## Usage-metric persistence (rotation keeps the key's identity)
+
+A rotation replaces the key *value* but must not lose its *identity*. The
+tool guarantees this in three layers:
+
+- **Per-request history follows the key.** At rotation completion every
+  `LiteLLM_SpendLogs` row of the old key hash is re-attributed to the new
+  hash — views and UI analytics (`Last30dKeysBySpend`,
+  `MonthlyGlobalSpendPerKey`, …) read that table, so the full cost history
+  stays tied to the key across any number of rotations.
+- **The live spend counter is synced from the logs sum** (the authoritative
+  total — the row counter is litellm's async aggregate and lags; a fresh
+  request can be in the logs before the counter moves).
+- **The audit trail is permanent**: `/key/delete` moves the old row
+  (spend, alias, metadata, `deleted_at`/`deleted_by`) into the
+  `LiteLLM_DeletedVerificationToken` tombstone, and the new key's metadata
+  records `rotated_from` / `rotated_at` lineage — walkable chain of custody.
+
+**Async-lag caveat:** litellm flushes SpendLogs on a delay (observed:
+minutes). Requests made just before retirement can land under the old hash
+*after* the completion-time sweep. The `sync <key>` subcommand re-sweeps
+the rotation chain idempotently — run it a few minutes after finishing a
+busy key's rotation (or any time; it is a no-op when clean).
+scripts/rotate-litellm-key.sh delete mamahuhu      # finish: retire old, rename new back
 ```
 
 Catalog identifiers with repo delivery targets: `litellm-key-mamahuhu`,

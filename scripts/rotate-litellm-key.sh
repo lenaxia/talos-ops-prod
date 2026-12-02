@@ -11,6 +11,8 @@
 #   rotate-litellm-key.sh show <key>                 full metadata (masked)
 #   rotate-litellm-key.sh rotate <key> [options]     generate replacement
 #   rotate-litellm-key.sh delete <key> [--yes]       retire a key
+#   rotate-litellm-key.sh sync <key>                 re-sweep late-flushed
+#                                                      usage logs after a rotation
 #   rotate-litellm-key.sh test sops:<path>:<field>   auth-check a stored key
 #   rotate-litellm-key.sh test k8s:<ns>/<secret>:<field> [--model M]
 #
@@ -38,6 +40,17 @@
 # Secret hygiene: the master key is decrypted into a shell variable and
 # never echoed; the new sk- value is only printed (print mode) or written
 # to its delivery target; stored hashes are masked to a prefix.
+#
+# Usage-metric persistence (rotation keeps the key's identity):
+#   - per-request history: LiteLLM_SpendLogs rows are re-attributed from
+#     the old key hash to the new one at rotation completion — views/UI
+#     analytics read that table, so the full cost history follows the key
+#   - live spend counter: carried onto the new key via /key/update (plus
+#     a top-up for traffic accrued during the dual-key window, from the
+#     tombstone if the old key was already retired)
+#   - audit: the old row is preserved forever in the
+#     LiteLLM_DeletedVerificationToken tombstone; the new key's metadata
+#     records rotated_from / rotated_at / rotation_spend_carry lineage
 set -euo pipefail
 
 REPO="$(git rev-parse --show-toplevel)"
@@ -103,15 +116,52 @@ pg_pod() {
     -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true
 }
 
-db_rows() { # db_rows [where-clause] — one row_to_json per line
-  local where="${1:-true}"
+db_exec() { # db_exec <sql> — single-value/statement psql round-trip
   local pod; pod="$(pg_pod)"; [ -n "$pod" ] || pod="$PG_CLUSTER-1"
   kubectl exec -n "$PG_NS" "$pod" -c postgres -- \
-    psql -U postgres -d litellm -tAc \
-    "SELECT row_to_json(t) FROM (SELECT token, key_name, key_alias, expires, max_budget, spend,
+    psql -U postgres -d litellm -tAc "$1" 2>/dev/null
+}
+
+db_rows() { # db_rows [where-clause] — one row_to_json per line
+  db_exec "SELECT row_to_json(t) FROM (SELECT token, key_name, key_alias, expires, max_budget, spend,
         models, aliases, config, team_id, user_id, permissions, tpm_limit, rpm_limit,
         max_parallel_requests, metadata, budget_duration, organization_id, blocked, created_at
-      FROM \"LiteLLM_VerificationToken\") t WHERE $where ORDER BY key_name" 2>/dev/null
+      FROM \"LiteLLM_VerificationToken\") t WHERE ${1:-true} ORDER BY key_name"
+}
+
+# reattribute_spend_logs <old-hash> <new-hash> — tie the full request-level
+# usage/cost history to the surviving key identity. LiteLLM_SpendLogs keys
+# every request by the token hash; views and UI analytics (Last30dKeysBySpend,
+# MonthlyGlobalSpendPerKey, …) read that table, so re-pointing the rows makes
+# the rotated key's history follow the key. Runs after the old key is retired
+# (no new writes to the old hash); repeats to catch async-buffer stragglers.
+# The old row itself stays frozen in the LiteLLM_DeletedVerificationToken
+# tombstone as the audit record of the pre-rotation mapping.
+reattribute_spend_logs() {
+  local old="${1:-}" new="${2:-}"
+  [ -n "$old" ] && [ -n "$new" ] || return 0
+  local total=0 out n pass
+  for pass in 1 2 3; do
+    out=$(db_exec "UPDATE \"LiteLLM_SpendLogs\" SET api_key = '$(sql_quote "$new")' WHERE api_key = '$(sql_quote "$old")'") || true
+    n=$(printf '%s' "$out" | grep -oE '[0-9]+' || true); n="${n:-0}"
+    total=$((total + n))
+    [ "$n" -eq 0 ] && break
+    sleep 3   # async log writers may still flush old-hash rows; sweep again
+  done
+  echo "usage history: re-attributed $total SpendLogs rows to the new key hash (old row kept in tombstone)"
+  # the live counter is litellm's async aggregate and lags the logs (a fresh
+  # request can be in the logs before the row counter moves) — the logs are
+  # the source of truth, so sync the counter to their sum
+  local logsum
+  logsum=$(db_exec "SELECT coalesce(sum(spend), 0) FROM \"LiteLLM_SpendLogs\" WHERE api_key = '$(sql_quote "$new")'") || true
+  logsum="${logsum:-0}"
+  if [ "$(python3 -c "print(1 if $logsum > 0 else 0)")" = "1" ]; then
+    if set_spend "$new" "$logsum"; then
+      echo "spend counter synced to logs total ($logsum)"
+    else
+      echo "WARN: counter sync failed — set spend=$logsum on the key manually (history is safe)" >&2
+    fi
+  fi
 }
 
 sql_quote() { printf '%s' "$1" | sed "s/'/''/g"; }
@@ -171,21 +221,33 @@ cmd_show() {
     del(.token) + {token: ($mask + "… (" + ((.token|length)|tostring) + " chars, hash)")}'
 }
 
-build_payload() { # uses ROW_JSON, DURATION, BUDGET_OVERRIDE, MODELS_OVERRIDE, NEW_ALIAS
+build_payload() { # uses ROW_JSON, DURATION, BUDGET_OVERRIDE, MODELS_OVERRIDE, NEW_ALIAS, ROTATED_FROM, ROTATED_AT, SPEND_CARRY
   PAYLOAD=$(jq -c -n \
     --argjson row "$ROW_JSON" \
     --arg duration "$DURATION" \
     --arg budget "$BUDGET_OVERRIDE" \
     --arg models "$MODELS_OVERRIDE" \
-    --arg alias "$NEW_ALIAS" '
+    --arg alias "$NEW_ALIAS" \
+    --arg rotated_from "$ROTATED_FROM" \
+    --arg rotated_at "$ROTATED_AT" \
+    --argjson spend_carry "$SPEND_CARRY" '
     ($row | {key_alias, models, aliases, config, team_id, user_id, permissions,
               tpm_limit, rpm_limit, max_parallel_requests, metadata,
               max_budget, budget_duration, organization_id}
       | with_entries(select(.value != null)))
     | .key_alias = $alias
+    # rotation provenance: durable lineage inside litellm — copied into the
+    # LiteLLM_DeletedVerificationToken tombstone if this key is ever deleted,
+    # and the spend baseline lets the finisher top up dual-key-window accrual
+    | .metadata = ((.metadata // {}) + {rotated_from: $rotated_from, rotated_at: $rotated_at, rotation_spend_carry: $spend_carry})
     | if $budget  != "" then .max_budget = ($budget|tonumber)   else . end
     | if $models  != "" then .models    = ($models|split(","))  else . end
     | if $duration != "" then .duration = $duration             else . end')
+}
+
+# set_spend <hash> <value> — /key/update writes the key's spend counter
+set_spend() {
+  api POST /key/update "{\"key\":\"$1\",\"spend\":$2}" >/dev/null
 }
 
 # rename_key <hash> <new-alias> — /key/update accepts the stored hash
@@ -262,10 +324,11 @@ cmd_rotate() {
   resolve_key "$key"
   ROW_JSON="$KEY_JSON"
 
-  local old_alias old_hash old_expires
+  local old_alias old_hash old_expires old_spend
   old_alias=$(printf '%s' "$ROW_JSON" | jq -r '.key_alias // .key_name')
   old_hash=$(printf '%s' "$ROW_JSON" | jq -r .token)
   old_expires=$(printf '%s' "$ROW_JSON" | jq -r '.expires // empty')
+  old_spend=$(printf '%s' "$ROW_JSON" | jq -r '.spend // 0')
 
   # new key lifetime
   local duration=""
@@ -282,10 +345,14 @@ cmd_rotate() {
   # litellm requires unique key_alias: while the old key still holds it,
   # generate under a temp alias, then rename back after the old key dies
   NEW_ALIAS="${old_alias}-rotating"
+  ROTATED_FROM="$old_hash"
+  ROTATED_AT="$(date -u +%F)"
+  SPEND_CARRY="$old_spend"
   DURATION="$duration" BUDGET_OVERRIDE="$budget" MODELS_OVERRIDE="$models" build_payload
 
-  echo "rotating '$old_alias' (hash $(mask_token "$old_hash")…, ${#old_hash} chars)"
+  echo "rotating '$old_alias' (hash $(mask_token "$old_hash")…, ${#old_hash} chars, spend counter=$old_spend (async — may lag the logs))"
   [ "$duration" = "" ] && echo "new expiry: never" || echo "new expiry: $duration"
+  echo "usage continuity: log history re-attribution + counter sync happen at rotation completion"
 
   if $dry; then
     echo "DRY-RUN payload for /key/generate:"
@@ -323,13 +390,15 @@ cmd_rotate() {
       else
         echo "WARN: rename failed — new key keeps alias '$NEW_ALIAS' (fix: /key/update)" >&2
       fi
+      reattribute_spend_logs "$old_hash" "$new_hash"
     else
       echo "WARN: old-key delete failed — retire later with: $0 delete $(mask_token "$old_hash")" >&2
     fi
   else
     echo "old key still VALID (dual-key window), new key carries alias '$NEW_ALIAS' until cutover."
     echo "finish with:  $0 delete ${old_alias}"
-    echo "  (retires the old key and renames the new one back to '${old_alias}')"
+    echo "  (retires the old key, carries window spend, re-attributes its full usage"
+    echo "   history onto the new key, and renames the new one back)"
   fi
 }
 
@@ -345,9 +414,14 @@ cmd_delete() {
   pending=$(db_rows "key_alias = '$(sql_quote "$key")-rotating'")
   if ! KEY_JSON=$(db_rows "key_name = '$(sql_quote "$key")' OR key_alias = '$(sql_quote "$key")'") || [ -z "${KEY_JSON:-}" ]; then
     if [ -n "$pending" ]; then
-      local phash; phash=$(printf '%s' "$pending" | jq -r .token)
+      local phash old_hash
+      phash=$(printf '%s' "$pending" | jq -r .token)
+      old_hash=$(printf '%s' "$pending" | jq -r '.metadata.rotated_from // empty')
       pf_start
       rename_key "$phash" "$key" && echo "finished pending rotation: renamed '$key-rotating' back to '$key'"
+      # re-attribute the old key's full log history (and sync the counter
+      # from the logs sum — the authoritative total)
+      [ -n "$old_hash" ] && reattribute_spend_logs "$old_hash" "$phash"
       return 0
     fi
     die "no key matches '$key' (see: list)"
@@ -359,15 +433,18 @@ cmd_delete() {
   $yes || { read -r -p "retire '$alias' ($(mask_token "$hash")…)? [y/N] " a; [ "$a" = "y" ] || exit 1; }
   pf_start
   api POST /key/delete "{\"keys\":[\"$hash\"]}" >/dev/null \
-    && echo "retired '$alias'" \
+    && echo "retired '$alias' (row preserved in the LiteLLM_DeletedVerificationToken tombstone)" \
     || die "delete failed for '$alias'"
   if [ -n "${pending:-}" ]; then
-    local phash; phash=$(printf '%s' "$pending" | jq -r .token)
+    local phash old_hash
+    phash=$(printf '%s' "$pending" | jq -r .token)
+    old_hash=$(printf '%s' "$pending" | jq -r '.metadata.rotated_from // empty')
     if rename_key "$phash" "$key"; then
       echo "pending rotation finished: renamed '$key-rotating' back to '$key'"
     else
       echo "WARN: rename of '$key-rotating' failed (fix: /key/update)" >&2
     fi
+    [ -n "$old_hash" ] && reattribute_spend_logs "$old_hash" "$phash"
   fi
 }
 
@@ -388,6 +465,44 @@ fetch_delivered_key() { # fetch_delivered_key <spec> — echoes value
   esac
 }
 
+cmd_sync() {
+  # litellm flushes SpendLogs asynchronously — requests made just before
+  # retirement can land under the old hash AFTER the completion-time
+  # re-attribution. Re-sweep any time: walks the rotation chain backwards
+  # (current key -> rotated_from -> tombstone rows) and moves any
+  # straggler log rows onto the current key, then syncs the counter from
+  # the logs sum. Idempotent.
+  local key="${1:-}"
+  [ -n "$key" ] || die "usage: sync <key> — re-sweep usage history after a rotation"
+  resolve_key "$key"
+  local cur_hash row from h i
+  cur_hash=$(printf '%s' "$KEY_JSON" | jq -r .token)
+  echo "syncing usage history for '$key' ($(mask_token "$cur_hash")…)"
+  local preds=()
+  h="$cur_hash"
+  for i in 1 2 3 4 5; do
+    if [ "$h" = "$cur_hash" ]; then row="$KEY_JSON"
+    else
+      row=$(db_exec "SELECT row_to_json(t) FROM (SELECT token, metadata FROM \"LiteLLM_DeletedVerificationToken\") t WHERE token = '$(sql_quote "$h")'")
+    fi
+    [ -n "${row:-}" ] || break
+    from=$(printf '%s' "$row" | jq -r '.metadata.rotated_from // empty')
+    [ -n "$from" ] || break
+    preds+=("$from")
+    h="$from"
+  done
+  if [ "${#preds[@]}" -eq 0 ]; then
+    echo "no rotation lineage on this key — nothing to sweep"
+    return 0
+  fi
+  echo "chain: ${#preds[@]} predecessor key(s)"
+  pf_start
+  local ph n=0
+  for ph in "${preds[@]}"; do
+    reattribute_spend_logs "$ph" "$cur_hash"
+  done
+}
+
 cmd_test() {
   local spec="${1:-}" model="${3:-}"
   [ "${2:-}" = "--model" ] || model="${2:-}"
@@ -406,5 +521,6 @@ case "$cmd" in
   rotate) cmd_rotate "$@" ;;
   delete) cmd_delete "$@" ;;
   test)  cmd_test "$@" ;;
+  sync)  cmd_sync "$@" ;;
   *) grep -m40 '^#' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

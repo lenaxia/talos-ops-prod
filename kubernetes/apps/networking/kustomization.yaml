@@ -6,6 +6,7 @@ resources:
   - ./traefik/ks.yaml
   - ./authelia/ks.yaml
   - ./authelia-bg/ks.yaml
+  - ./authelia-redis/ks.yaml
   - ./cloudflare-ddns/ks.yaml
   - ./webfinger/ks.yaml
   - ./smtp-relay/ks.yaml
