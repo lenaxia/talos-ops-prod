@@ -4,9 +4,9 @@
 # scripts/rotate-litellm-key.sh minus the operator:
 #
 #   generate (metadata copy, temp alias)
-#   → handoff Secret (values never in git, never in argv)
-#   → PushSecret → BWS → ExternalSecret → target Secret
-#   → Reloader restarts the consumer
+#   → handoff Secret (the rotation source of truth; values never in git,
+#     never in argv) → ExternalSecret (local kubernetes store) → target
+#     Secret → Reloader restarts the consumer
 #   → CUTOVER PROOF: target Secret fingerprint == new key AND the consumer
 #     pod restarted after the Secret changed (its env holds the new value)
 #   → only then: retire old key, re-attribute SpendLogs, sync the counter,
@@ -170,9 +170,8 @@ data:
       rm -f /tmp/newkey /tmp/newkey.b64
       echo "generated + staged in handoff (fp=$newfp)"
 
-      # 3. trigger push (→ BWS) and pull (ESO → target Secret)
-      kubectl -n "$STATE_NS" annotate pushsecret litellm-rotator \
-        reconcile.external-secrets.io/triggeredAt="$(date +%s)" --overwrite >/dev/null 2>&1 || true
+      # 3. trigger the pull (ESO reads the handoff via the local store —
+      #    the triggeredAt annotation forces an immediate sync, seconds)
       kubectl -n home annotate externalsecret "$es" \
         reconcile.external-secrets.io/triggeredAt="$(date +%s)" --overwrite >/dev/null
 
