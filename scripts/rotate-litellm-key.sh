@@ -287,7 +287,12 @@ deliver_k8s() { # deliver_k8s <ns/secret> <field> <value>
     || die "kubectl patch failed on $ns/$name"
   local fp; fp=$(printf '%s' "$value" | sha256sum | cut -c1-12)
   echo "delivered to k8s:$ns/$name:$field (fp=$fp, len=${#value})"
-  echo "NEXT: restart the consumer (kubectl -n $ns rollout restart deploy/<app>) — not Flux-managed, nothing syncs it"
+  if [ "$ns/$name" = "flux-system/litellm-rotator-handoff" ]; then
+    echo "NEXT: kubectl -n home annotate externalsecret <es-name> reconcile.external-secrets.io/triggeredAt=\"$(date +%s)\""
+    echo "      ESO syncs the target Secret, Reloader restarts the consumer; then finish with: $0 delete <key-alias>"
+  else
+    echo "NEXT: restart the consumer (kubectl -n $ns rollout restart deploy/<app>) — not Flux-managed, nothing syncs it"
+  fi
 }
 
 bws_token() {
