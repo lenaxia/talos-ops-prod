@@ -111,6 +111,21 @@ for each key where catalog policy {auto: true} and interval elapsed:
   pushover/email), including "rotation due but blocked" states.
 - First deployment runs in dry-run/report-only mode for one cycle.
 
+**Execution substrate — straight CronJob, not Fission/functions (decision
+2026-12-02, operator runs Fission):** the rotation flow is a state machine
+with long waits (ESO sync ≤30m, Reloader rollout, verified-cutover
+polling) — request-scoped functions would have to split it across
+invocations, losing the "failed run = one stable resumable pending"
+property. The rotator's privileged credentials (BWS write token, litellm
+admin) get the smallest auditable surface on a plain CronJob + scoped
+ServiceAccount, and the scheduler's dependency chain stays minimal (every
+extra component — function pools, executor — weakens the fail-safe
+thesis). The declarative-policy role is already played by
+rotation-catalog.yaml, so a custom operator+CRD would add code without
+adding capability. Fission remains a good fit if an event-reactive or
+on-demand "rotate now" trigger is ever wanted — it would invoke the same
+substrate-agnostic script.
+
 **New prerequisite — BWS write credential:** the rotator needs a BWS
 machine-account token with **write** scope on the project (the ESO store
 token is sync/read). Stored as a namespaced Secret for the CronJob,
