@@ -75,6 +75,9 @@ random_entries = {e["params"]["file"] for e in entries.values() if e["handler"] 
 litellm_targets = {e["params"]["deliver"][5:].split(":")[0]
                    for e in entries.values() if e["handler"] == "litellm" and "deliver" in e["params"]
                    and e["params"]["deliver"].startswith("sops:")}
+litellm_bws = {e["params"]["deliver"][4:]
+               for e in entries.values() if e["handler"] == "litellm" and "deliver" in e["params"]
+               and e["params"]["deliver"].startswith("bws:")}
 bad = []
 for cid in sorted(live - oidc): bad.append(f"  authelia client '{cid}' has NO catalog entry")
 for cid in sorted(oidc - live): bad.append(f"  catalog entry oidc-{cid} matches no authelia client")
@@ -84,9 +87,23 @@ for f in sorted(random_entries):
 for f in sorted(litellm_targets):
     try: open(f"{repo}/{f}").close()
     except FileNotFoundError: bad.append(f"  litellm entry deliver file missing: {f}")
+if litellm_bws:
+    import subprocess, os
+    tok = os.environ.get("BWS_ACCESS_TOKEN") or next((open(f).read().strip() for f in __import__('glob').glob(os.path.expanduser('~/.config/bws/*.token'))), "")
+    if tok:
+        out = subprocess.run(["bws", "secret", "list", "--output", "json"], capture_output=True, text=True,
+                             env={**os.environ, "BWS_ACCESS_TOKEN": tok}, timeout=60)
+        if out.returncode == 0 and out.stdout:
+            import json as _json
+            have = {x["key"] for x in _json.loads(out.stdout)}
+            for k in sorted(litellm_bws - have): bad.append(f"  litellm entry bws deliver missing: {k}")
+        else:
+            print("WARN: bws secret list failed — skipping bws deliver checks")
+    else:
+        print("WARN: no BWS token — skipping bws deliver checks")
 if bad:
     print("DRIFT (fix scripts/rotation-catalog.yaml):"); print("\n".join(bad)); sys.exit(1)
-print(f"catalog in sync: {len(oidc)} oidc entries match authelia clients; {len(random_entries)} random entries resolve; {len(litellm_targets)} litellm targets resolve")
+print(f"catalog in sync: {len(oidc)} oidc entries match authelia clients; {len(random_entries)} random entries resolve; {len(litellm_targets)} litellm sops + {len(litellm_bws)} bws targets resolve")
 EOF2
 }
 

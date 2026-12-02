@@ -15,6 +15,7 @@
 #                                                      usage logs after a rotation
 #   rotate-litellm-key.sh test sops:<path>:<field>   auth-check a stored key
 #   rotate-litellm-key.sh test k8s:<ns>/<secret>:<field> [--model M]
+#   rotate-litellm-key.sh test bws:<bws-key>
 #
 # <key> matches the key_name OR key_alias column (e.g. `mamahuhu`,
 # `llmsafespaces-org`), or a unique prefix of the stored token hash.
@@ -30,6 +31,9 @@
 #                       (Flux applies on push; commit + push afterwards)
 #   --deliver k8s:<ns>/<secret>:<field>
 #                       patch a live, non-Flux secret (restart consumer)
+#   --deliver bws:<bws-key>
+#                       push to Bitwarden Secrets Manager; ESO syncs the
+#                       in-cluster Secret, Reloader restarts consumers
 #   --test              auth-check the new key via /v1/models (free)
 #   --full-test MODEL   also run a 1-token completion through MODEL
 #   --delete-old        retire the old key immediately; default leaves it
@@ -286,6 +290,37 @@ deliver_k8s() { # deliver_k8s <ns/secret> <field> <value>
   echo "NEXT: restart the consumer (kubectl -n $ns rollout restart deploy/<app>) — not Flux-managed, nothing syncs it"
 }
 
+bws_token() {
+  export BWS_ACCESS_TOKEN="${BWS_ACCESS_TOKEN:-}"
+  if [ -z "$BWS_ACCESS_TOKEN" ]; then
+    local f
+    f="$(ls "${HOME}"/.config/bws/*.token 2>/dev/null | head -1 || true)"
+    [ -n "$f" ] || die "no BWS_ACCESS_TOKEN or ~/.config/bws/*.token"
+    BWS_ACCESS_TOKEN="$(cat "$f")"
+    export BWS_ACCESS_TOKEN
+  fi
+}
+
+bws_secret_id() { # bws_secret_id <key> — echoes the BWS secret id
+  bws_token
+  local id
+  id=$(bws secret list --output json 2>/dev/null |
+    jq -r --arg k "$1" '[.[] | select(.key == $k) | .id] | (if length == 1 then .[0] else "" end)')
+  [ -n "$id" ] || die "BWS secret '$1' not found (create it first, see secret-rotation-runbook.md)"
+  printf '%s' "$id"
+}
+
+deliver_bws() { # deliver_bws <bws-key> <value> — one-sided push; ESO syncs
+  local key="$1" value="$2" id fp
+  id=$(bws_secret_id "$key")
+  bws secret edit "$id" --key "$key" --value "$value" --output none >/dev/null     || die "bws secret edit failed on '$key'"
+  fp=$(printf '%s' "$value" | sha256sum | cut -c1-12)
+  echo "delivered to bws:$key (fp=$fp, len=${#value})"
+  echo "NEXT: ESO syncs the consumer Secret within refreshInterval (30m) — speed it up with:"
+  echo "  kubectl -n <ns> annotate externalsecret <name> reconcile.external-secrets.io/triggeredAt=\"$(date +%s)\""
+  echo "  then Reloader restarts the consumer; finish with: $0 delete <key-alias>"
+}
+
 print_key_once() { # print_key_once <value> <key-id>
   echo "────────────────────────────────────────────────────────────────"
   echo " NEW LITELLM KEY (shown ONCE — not stored anywhere by this tool)"
@@ -383,6 +418,7 @@ cmd_rotate() {
       local dspec="${deliver#sops:}"
       deliver_sops "${dspec%%:*}" "${dspec##*:}" "$newkey" ;;
     k8s:*)  local spec="${deliver#k8s:}"; deliver_k8s "${spec%%:*}" "${spec##*:}" "$newkey" ;;
+    bws:*)  deliver_bws "${deliver#bws:}" "$newkey" ;;
     *) die "unknown --deliver target '$deliver'" ;;
   esac
 
@@ -466,6 +502,9 @@ fetch_delivered_key() { # fetch_delivered_key <spec> — echoes value
       spec="${1#k8s:}"; ns_name="${spec%%:*}"; field="${spec##*:}"
       ns="${ns_name%%/*}"; name="${ns_name#*/}"
       kubectl get secret -n "$ns" "$name" -o "jsonpath={.data.$field}" 2>/dev/null | base64 -d ;;
+    bws:*)
+      bws_token
+      bws secret get "$(bws_secret_id "${1#bws:}")" --output json 2>/dev/null | jq -r '.value // ""' ;;
     *) die "test source must be sops:<path>:<field> or k8s:<ns>/<secret>:<field>" ;;
   esac
 }

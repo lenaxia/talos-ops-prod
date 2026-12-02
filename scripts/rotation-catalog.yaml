@@ -37,18 +37,19 @@ secrets:
   oidc-llmsafespaces: {handler: oidc, params: {client-id: llmsafespaces, vars-prefix: LLMSPACES}}
 
   # --- LiteLLM virtual keys (key_alias in the LiteLLM_VerificationToken
-  # table; sops deliver targets are Flux-managed — commit+push applies) ---
+  # table; BWS deliver targets — ESO syncs, Reloader restarts consumers;
+  # plan 11 phase 1: moved off the sops/git path 2026-12-02) ---
   litellm-key-mamahuhu:
     handler: litellm
-    params: {key: mamahuhu, deliver: "sops:kubernetes/apps/home/mamahuhu/app/secret.sops.yaml:litellm-api-key"}
+    params: {key: mamahuhu, deliver: "bws:litellm-key-mamahuhu"}
     description: LiteLLM virtual key — mamahuhu OCR LLM fallback
   litellm-key-librechat:
     handler: litellm
-    params: {key: librechat, deliver: "sops:kubernetes/apps/home/librechat/secret.sops.yaml:THEKAO_AI_API_KEY"}
+    params: {key: librechat, deliver: "bws:litellm-key-librechat"}
     description: LiteLLM virtual key — librechat platform-wide endpoint
   litellm-key-open-webui:
     handler: litellm
-    params: {key: open-webui, deliver: "sops:kubernetes/apps/home/localai/open-webui/secret.sops.yaml:OPENAI_API_KEY"}
+    params: {key: open-webui, deliver: "bws:litellm-key-open-webui"}
     description: LiteLLM virtual key — open-webui chat backend
   # virtual keys delivered outside this repo (rotate with --deliver print):
   #   litellm-key-llmsafespaces-org  (llmsafespaces, k8s:llmsafespaces/…)
