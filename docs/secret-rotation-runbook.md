@@ -102,6 +102,7 @@ Reloader restarts annotated consumers. Git never carries these values.
 | `cloudflare-ddns-token` | cloudflare-ddns (networking) | manual: rotate in Cloudflare dashboard (Zone.DNS:Edit on the ddns zones), then update BWS |
 | `external-dns-cloudflare-token` | external-dns (networking) | manual: as above, separate token (DNS sync scope) |
 | `litellm-openai-api-key` / `litellm-deepseek-api-key` / `litellm-gcloud-api-key` / `litellm-gcloud-cse-id` / `litellm-zai-api-key` / `litellm-slack-webhook-url` / `litellm-firefly-mcp-pat` | litellm (home, via `litellm-providers` ESO secret) | manual: rotate at each provider, then update BWS |
+| litellm virtual keys (`mamahuhu`, `llmsafespaces-org`, `LLMSafeSpaces K8s MCP`, `Terraform`, `ha-assistant`, …) | litellm proxy (hash-only in DB) | dedicated runbook: docs/litellm-key-rotation-runbook.md (dual-key via litellm API) |
 | `tailscale-preauth-key` | dnslb (networking) | manual: Tailscale admin console, then update BWS |
 | `tinyrsvp-aws-smtp-username` / `tinyrsvp-aws-smtp-password` | tinyrsvp (default) | manual: new SES SMTP credential in AWS console, then update BWS |
 | `outline-smtp-username` / `outline-smtp-password` | outline (media) | manual: rotate upstream credential, then update BWS (interim until relay cutover, plan 07) |
@@ -127,6 +128,14 @@ bws secret edit <SECRET_ID> --key <KEY> --value <VALUE> --output none
 ESO picks the change up within 30m; force it with
 `kubectl annotate externalsecret -n <ns> <name>
 force-sync=$(date +%s) --overwrite` if you need it sooner.
+
+## LiteLLM keys
+
+Virtual keys (per-consumer sk- keys issued by litellm) rotate via the
+dedicated runbook: docs/litellm-key-rotation-runbook.md — dual-key pattern
+through the litellm API (never direct-DB the token column: it stores only the
+sha256 hash, and spec.values-style placeholders/redis caches are the traps).
+Provider keys behind litellm: see the ESO/BWS section above.
 
 ## Age keys
 
