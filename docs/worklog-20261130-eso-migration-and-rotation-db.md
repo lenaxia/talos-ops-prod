@@ -466,3 +466,23 @@ Closed every untested path with live tests; two latent bugs found and fixed
   Dual-key window worked exactly as designed: the two failed delivery
   attempts before the bugfixs orphaned only `-rotating` keys (deleted,
   tombstoned) with zero consumer impact.
+
+## 2026-12-02 (final): rotation-loop friction fixes
+
+- **force-flux-sync.sh rewritten** (was broken twice over): targeted a
+  nonexistent `flux-system` GitRepository (actual: `home-kubernetes`,
+  now auto-discovered by origin-URL match with fallback) and compared
+  `main@sha1:…` revisions against raw HEAD (never equal). Also the
+  kustomization annotate loop dropped namespaces (`-o name` without ns).
+  Now: URL discovery, sha-substring match, 120s sync wait, namespaced
+  reconcile, not-ready health snapshot. Verified live end-to-end.
+- **Reloader catch-up**: kyverno reloader-auto-annotate mutates at
+  admission, but workloads not re-admitted since the policy landed lack
+  the annotation — mamahuhu and openwebui (both litellm-key consumers)
+  were in that set (librechat was not). Touched both with a
+  metadata-only patch → Kyverno mutated `reloader.stakater.com/auto:
+  "true"` into the pod templates → rollout. Future sops/BWS secret
+  rotations now restart these consumers automatically — the litellm
+  rotation loop is fully hands-off for all three catalog keys.
+  (immich/paperless/… are in the same pre-policy boat; they self-heal on
+  their next natural apply — no action taken.)
