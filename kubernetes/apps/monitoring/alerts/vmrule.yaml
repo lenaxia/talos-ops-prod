@@ -164,6 +164,28 @@ spec:
             component: sso
           annotations:
             summary: "Traefik is seeing 5xx from Authelia services"
+        - alert: LitellmKeyRotationJobFailed
+          # plan 11 phase 2: the monthly rotator job must not fail silently —
+          # a failure leaves a dual-key window open (safe) that only the next
+          # run or an operator can finish
+          expr: sum(increase(kube_job_status_failed{namespace="flux-system",job_name=~"litellm-key-rotator.*"}[2d])) > 0
+          labels:
+            severity: warning
+            component: security
+          annotations:
+            summary: "litellm key rotation job failed — pending rotation left open"
+            description: "kubectl -n flux-system logs job/<name> — finish manually: scripts/rotate-litellm-key.sh delete <alias>"
+        - alert: LitellmKeyRotationOverdue
+          # 30d interval + 10d grace: no successful run in 40 days means keys
+          # are aging past policy (first run: fires until the first success)
+          expr: time() - kube_cronjob_status_last_successful_time{namespace="flux-system",cronjob="litellm-key-rotator"} > 40 * 86400
+          for: 1h
+          labels:
+            severity: warning
+            component: security
+          annotations:
+            summary: "litellm keys not rotated in >40d (policy: 30d)"
+            description: "kubectl -n flux-system create job --from=cronjob/litellm-key-rotator rotator-manual"
         - alert: NamespaceWithoutPodsLong
           # cheap generic canary: critical namespaces that went silent
           expr: sum(kube_pod_status_phase{namespace=~"networking|databases|utilities|storage",phase="Running"}) by (namespace) < 1

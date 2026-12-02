@@ -1,0 +1,109 @@
+---
+# plan 11 phase 2: the auto-rotator's ServiceAccount + narrow RBAC.
+# Lives in flux-system (trust apex, rbac-audit precedent). Privileges are
+# deliberately itemized — see the script ConfigMap for the flow they serve:
+#   - flux-system secrets/configmaps: the handoff Secret (live key values,
+#     never in git) and the state ConfigMap (timestamps + hashes only —
+#     hashes are not usable as keys)
+#   - flux-system pushsecrets: annotate to trigger the BWS write
+#   - home externalsecrets: annotate to force an ESO sync
+#   - home secrets (named): read the litellm master key + verify target
+#     Secret fingerprints after sync
+#   - home pods: read start times (cutover proof: pod restarted after the
+#     Secret changed) — NO exec in home
+#   - databases pods + exec: psql on the CNPG primary (metadata copy,
+#     SpendLogs re-attribution, counter sync) — the same statements the
+#     workstation tool runs
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: litellm-key-rotator
+  namespace: flux-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: litellm-key-rotator
+  namespace: flux-system
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "create", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "create", "update", "patch"]
+  - apiGroups: ["external-secrets.io"]
+    resources: ["pushsecrets"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: litellm-key-rotator
+  namespace: home
+rules:
+  - apiGroups: ["external-secrets.io"]
+    resources: ["externalsecrets"]
+    verbs: ["get", "patch"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["litellm", "mamahuhu", "librechat-litellm", "openwebui-litellm"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: litellm-key-rotator
+  namespace: databases
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: litellm-key-rotator
+  namespace: flux-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: litellm-key-rotator
+subjects:
+  - kind: ServiceAccount
+    name: litellm-key-rotator
+    namespace: flux-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: litellm-key-rotator
+  namespace: home
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: litellm-key-rotator
+subjects:
+  - kind: ServiceAccount
+    name: litellm-key-rotator
+    namespace: flux-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: litellm-key-rotator
+  namespace: databases
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: litellm-key-rotator
+subjects:
+  - kind: ServiceAccount
+    name: litellm-key-rotator
+    namespace: flux-system
