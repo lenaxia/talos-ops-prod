@@ -1,0 +1,49 @@
+---
+apiVersion: redis.redis.opstreelabs.in/v1beta2
+kind: RedisReplication
+metadata:
+  name: shared-redis
+  namespace: databases
+  annotations:
+    kubernetes.io/change-notice: >-
+      Shared redis (immich bull queues, dawarich, outline caches) on the
+      ot-container-kit redis-operator — replaces the hand-rolled single-node
+      app-template valkey (2026-12-02). Blue-green cutover: consumers keep
+      the redis-primary DNS name, which becomes an election-following
+      selector service (redis-role=master). Data wipe at cutover accepted
+      (user decision): queues regenerate, caches cold-start. Unlike the
+      authelia instance this one keeps a PVC — bull queue state survives
+      pod restarts and node churn. Password secret: redis-secret (same
+      value/keys as the previous instance; the live value was exposed in
+      an operator transcript on 2026-12-02 — rotate via BWS-gated sops
+      edit when keys are available).
+spec:
+  clusterSize: 3
+  podSecurityContext:
+    runAsUser: 1000
+    fsGroup: 1000
+  kubernetesConfig:
+    image: quay.io/opstree/redis:v7.4.11
+    imagePullPolicy: IfNotPresent
+    redisSecret:
+      name: redis-secret
+      key: password
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 512Mi
+  redisConfig:
+    # 384Mi maxmemory; eviction policy stays default (noeviction) —
+    # allkeys-lru would silently drop bull queue jobs
+    maxMemoryPercentOfLimit: 75
+  storage:
+    volumeClaimTemplate:
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: longhorn
+        resources:
+          requests:
+            storage: 2Gi

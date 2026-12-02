@@ -26,9 +26,9 @@ spec:
     redisOperator:
       imageTag: v0.27.0
       imagePullPolicy: IfNotPresent
-      # scoped to the only namespace with ot-container CRs — the auth path
-      # should not give the controller cluster-wide reach
-      watchNamespace: networking
+      # scoped to the namespaces with ot-container CRs — controllers on the
+      # auth/data path get no cluster-wide reach
+      watchNamespace: networking,databases
     resources:
       requests:
         cpu: 50m

@@ -4,6 +4,7 @@ resources:
   - ./namespace.yaml
   - ./redis/ks.yaml
   - ./redis-operator/ks.yaml
+  - ./shared-redis/ks.yaml
   - ./cloudnative-pg/ks.yaml
   - ./mariadb-operator/ks.yaml
   - ./mongodb-kubernetes/ks.yaml
