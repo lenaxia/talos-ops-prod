@@ -8,6 +8,5 @@ resources:
   - smtp-ca.yaml
   - config-pvc.yaml
   - helm-release.yaml
-    #- cronjob.yaml
   - secret.sops.yaml
   - externalsecret.yaml
