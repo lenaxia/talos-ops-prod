@@ -251,7 +251,7 @@ data:
     # just finish it (retire nothing, rename + re-attribute vs rotated_from).
     finish_pending() {
       alias="$1"
-      prow=$(dbq "SELECT row_to_json(t) FROM (SELECT token, metadata FROM \"LiteLLM_VerificationToken\") t WHERE key_alias = '${alias}-rotating'")
+      prow=$(dbq "SELECT row_to_json(t) FROM (SELECT token, metadata FROM \"LiteLLM_VerificationToken\" WHERE key_alias = '${alias}-rotating') t")
       [ -n "$prow" ] || return 0
       echo "=== [$alias] finishing stale pending rotation"
       old_hash=$(printf '%s' "$prow" | jq -r '.metadata.rotated_from // empty')
