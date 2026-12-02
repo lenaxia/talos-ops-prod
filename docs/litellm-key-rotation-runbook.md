@@ -14,7 +14,7 @@ brevity). Prereqs: workstation `sops-key apps` works (age key in
 
 | # | situation | delivery | old key during cutover | section |
 |---|---|---|---|---|
-| S1 | routine rotation, repo-managed catalog key (mamahuhu, librechat, open-webui) | sops file, Flux+Reloader | stays valid (zero downtime) | [S1](#s1--routine-rotation-catalog-key-recommended) |
+| S1 | routine rotation, repo-managed catalog key (mamahuhu, librechat, open-webui) | handoff Secret, ESO+Reloader (no git) | stays valid (zero downtime) | [S1](#s1--routine-rotation-catalog-key-recommended) |
 | S2 | in-cluster consumer NOT in this repo (llmsafespaces, k8s-mcp) | live k8s secret patch | stays valid | [S2](#s2--in-cluster-consumer-outside-this-repo) |
 | S3 | external consumer (Terraform, Home Assistant, github CI, personal tools) | printed once, you deliver by hand | stays valid | [S3](#s3--external-consumer-manual-delivery) |
 | S4 | **compromised key** — old key must die now | any (usually print) | **killed immediately** (brief auth gap) | [S4](#s4--compromised-key-kill-first) |
@@ -30,41 +30,49 @@ keys — the only fully hands-off flow.
 ## S1 — routine rotation, catalog key (recommended)
 
 Catalog keys: `litellm-key-mamahuhu`, `litellm-key-librechat`,
-`litellm-key-open-webui`. Delivery is the sops secret file → Flux →
-Reloader (all three consumers carry `reloader.stakater.com/auto: "true"`
-via the kyverno policy). Zero downtime: the old key stays valid until the
-consumer restarts on the new one.
+`litellm-key-open-webui`. Delivery is the **handoff Secret**
+(`flux-system/litellm-rotator-handoff`, the rotation source of truth —
+plan 11): the ExternalSecrets read it through the local kubernetes
+SecretStore `local-litellm`, Reloader restarts consumers on change.
+**No git commit, no Flux sync** — the whole rotation is cluster-local and
+takes seconds. Zero downtime: the old key stays valid until the consumer
+restarts on the new one.
 
 ```bash
-# 1. generate + deliver into the sops file (prints only a fingerprint)
+# 1. generate + deliver into the handoff Secret (prints only a fingerprint)
 scripts/rotate-secret.sh litellm-key-mamahuhu
 #    ad-hoc equivalent with options:
 #    scripts/rotate-litellm-key.sh rotate mamahuhu --days 90 \
-#      --deliver sops:kubernetes/apps/home/mamahuhu/app/secret.sops.yaml:litellm-api-key --test
+#      --deliver k8s:flux-system/litellm-rotator-handoff:mamahuhu --test
 
-# 2. commit + push the one-field ciphertext diff
-git add kubernetes/apps/home/mamahuhu/app/secret.sops.yaml
-git commit -m "rotate(litellm): mamahuhu virtual key" && git push
+# 2. force the ESO pull (seconds; Reloader then rolls the consumer)
+kubectl -n home annotate externalsecret mamahuhu-litellm   reconcile.external-secrets.io/triggeredAt="$(date +%s)" --overwrite
 
-# 3. make Flux pick it up now (Reloader will restart the consumer)
-scripts/force-flux-sync.sh
-
-# 4. verify the live in-cluster secret carries the new key
+# 3. verify the live in-cluster secret carries the new key
 scripts/rotate-litellm-key.sh test k8s:home/mamahuhu:litellm-api-key
 kubectl -n home rollout status deploy/mamahuhu        # Reloader did it
 
-# 5. finish: retire old key, re-attribute its full usage history,
+# 4. finish: retire old key, re-attribute its full usage history,
 #    sync the counter, rename the new key back to 'mamahuhu'
 scripts/rotate-litellm-key.sh delete mamahuhu
 
-# 6. ~10 min later (busy keys): sweep late-flushed log rows
+# 5. ~10 min later (busy keys): sweep late-flushed log rows
 scripts/rotate-litellm-key.sh sync mamahuhu
 ```
 
-Between steps 1 and 5 the rotation is in its **dual-key window**: old key
+Between steps 1 and 4 the rotation is in its **dual-key window**: old key
 live in the pod, new key valid and alias-parked under
 `mamahuhu-rotating`. Nothing breaks if you stop mid-flow — the consumer
-keeps working on the old key; resume with step 5 any time.
+keeps working on the old key; resume with step 4 any time.
+
+**This entire flow runs itself**: the `litellm-key-rotator` CronJob
+(flux-system, monthly, 2nd 04:00) performs S1 for all three keys with
+verified cutover and usage-metric preservation, alerts on failure
+(`LitellmKeyRotationJobFailed` / `LitellmKeyRotationOverdue`). Manual
+runs: `kubectl -n flux-system create job --from=cronjob/litellm-key-rotator <name>`;
+the state ConfigMap (`litellm-key-rotator-state`) enforces the 30-day
+interval — use the job's script flags (`--force`, `--key <alias>`,
+`--dry-run`) to override.
 
 ## S2 — in-cluster consumer outside this repo
 

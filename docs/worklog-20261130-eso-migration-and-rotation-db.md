@@ -486,3 +486,63 @@ Closed every untested path with live tests; two latent bugs found and fixed
   rotation loop is fully hands-off for all three catalog keys.
   (immich/paperless/… are in the same pre-policy boat; they self-heal on
   their next natural apply — no action taken.)
+
+## 2026-12-02 (night): plan 11 EXECUTED — automated litellm key rotation
+
+Operator approved the build ("get to 100%" earlier, "ok proceed" now).
+Two phases, both live, with one major mid-implementation pivot:
+
+**Phase 1 — keys off the sops/git path.** BWS seeds + ExternalSecrets
+for mamahuhu (whole-secret swap; sops file deleted), librechat/openwebui
+(single-purpose `*-litellm` secrets, field unset from sops, envFrom
+extended). Rotation delivery became `--deliver bws:` + `test bws:`
+(workstation CLI). Acceptance: full live rotation through
+BWS→ESO→Reloader with exact spend continuity.
+
+**The pivot — PushSecret is CREATE-ONLY for BWS.** Phase 2 needed
+in-cluster BWS writes. Verified PushSecret CAN write to BWS (a
+handoff→PushSecret→BWS→ExternalSecret chain was proven end-to-end with
+value round-trips) — but the update semantics are broken: every push
+whose internal lookup misses CREATES a duplicate (reproduced repeatedly,
+with a flushed sdk-server cache, via object touches, and with ID-based
+remoteRefs — the ID became the KEY NAME of a new secret). The BWS
+trio+their duplicates were deleted. BWS REST machine-auth also
+dead-ended (token exchange `invalid_client` across scope/header/split
+variants; the CLI's exact request couldn't be captured — http scheme
+refused, echo-server didn't log bodies, binary strings revealed the
+required device headers but not enough). Decision: BWS leaves the
+rotation loop; the handoff Secret (`flux-system/litellm-rotator-handoff`,
+live object, never in git) IS the source of truth, read by
+ExternalSecrets through a local kubernetes SecretStore (SA-scoped RBAC:
+get on exactly that secret).
+
+**Phase 2 — the rotator CronJob** (flux-system, alpine/k8s,
+rbac-audit pattern): generate (metadata copy, temp alias, lineage) →
+handoff write (values via file, never argv) → ES triggeredAt →
+**cutover gate** (target fp match + consumer pod restarted after sync) →
+retire + SpendLogs re-attribution + counter sync → state CM (30d
+interval). Stale pendings: promote-or-drop on the next run. VMRules:
+job-failed + overdue. Bugs found live and fixed: ES v1 remoteRef has no
+`name` field (kubernetes provider uses `key`); SecretStore SA must be
+store-namespace + `remoteNamespace: flux-system` (validation =
+SelfSubjectRulesReview there); `state_get` jsonpath breaks on dotted
+data keys (jq now) — this one silently defeated the interval gate and
+caused a double rotation before the fix; flux strict substitution
+choked on shell `${VAR}` (opt-out label); finish_pending SQL bug.
+
+**Incident during testing:** an ID-probe test value left in the handoff
+synced to mamahuhu's consumer secret (key lost from all live sources).
+Recovery = rotation through the new path (~2 min, 79 rows re-attributed
+— the recovery validated the k8s-delivery flow).
+
+**Acceptance (21:08 UTC):** one job run rotated ALL THREE keys
+automatically: mamahuhu (79 rows), librechat (9), open-webui (300 +
+counter 17.367) — full cutover verification, consumers rolled by
+Reloader, state recorded, job Complete. Second run post-fix: all keys
+skipped (interval gate). Third manual validation: `test k8s:` green on
+all three.
+
+Catalog: litellm entries now deliver `k8s:flux-system/litellm-rotator-handoff:<alias>`;
+audit checks k8s targets in-cluster + bws via CLI. Runbook S1 rewritten
+(no git in the loop; the rotator runs itself). force-flux-sync.sh +
+Reloader catch-up (mamahuhu/openwebui) + plan 11 status all updated.

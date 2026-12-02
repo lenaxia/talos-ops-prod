@@ -78,6 +78,9 @@ litellm_targets = {e["params"]["deliver"][5:].split(":")[0]
 litellm_bws = {e["params"]["deliver"][4:]
                for e in entries.values() if e["handler"] == "litellm" and "deliver" in e["params"]
                and e["params"]["deliver"].startswith("bws:")}
+litellm_k8s = {e["params"]["deliver"][4:]
+               for e in entries.values() if e["handler"] == "litellm" and "deliver" in e["params"]
+               and e["params"]["deliver"].startswith("k8s:")}
 bad = []
 for cid in sorted(live - oidc): bad.append(f"  authelia client '{cid}' has NO catalog entry")
 for cid in sorted(oidc - live): bad.append(f"  catalog entry oidc-{cid} matches no authelia client")
@@ -101,9 +104,16 @@ if litellm_bws:
             print("WARN: bws secret list failed — skipping bws deliver checks")
     else:
         print("WARN: no BWS token — skipping bws deliver checks")
+for tgt in sorted(litellm_k8s):
+    ns_name, _, field = tgt.partition(":")
+    ns, _, name = ns_name.partition("/")
+    if not field: bad.append(f"  litellm k8s deliver malformed (need ns/name:field): {tgt}")
+    else:
+        out = subprocess.run(["kubectl", "get", "secret", "-n", ns, name], capture_output=True, text=True, timeout=30)
+        if out.returncode != 0: bad.append(f"  litellm k8s deliver secret missing: {tgt}")
 if bad:
     print("DRIFT (fix scripts/rotation-catalog.yaml):"); print("\n".join(bad)); sys.exit(1)
-print(f"catalog in sync: {len(oidc)} oidc entries match authelia clients; {len(random_entries)} random entries resolve; {len(litellm_targets)} litellm sops + {len(litellm_bws)} bws targets resolve")
+print(f"catalog in sync: {len(oidc)} oidc entries match authelia clients; {len(random_entries)} random entries resolve; {len(litellm_targets)} litellm sops + {len(litellm_bws)} bws + {len(litellm_k8s)} k8s targets resolve")
 EOF2
 }
 

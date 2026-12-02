@@ -1,11 +1,24 @@
 # Plan 11 — LiteLLM virtual keys: BWS/ESO migration + automated rotation
 
 **Date:** 2026-12-02
-**Status:** DESIGN ONLY — not built (operator decision). Manual rotation
-tooling is complete and production-proven; see
-`docs/litellm-key-rotation-runbook.md` and
-`scripts/rotate-litellm-key.sh`. This plan is the next step: remove the
-human from the loop for everything that can safely be automated.
+**Status 2026-12-02 (evening):** EXECUTED, both phases — with one major
+architecture deviation discovered during implementation: **BWS is NOT in
+the rotation loop**. ESO's PushSecret proved CREATE-ONLY for the
+bitwardensecretsmanager provider (every update path silently creates a
+duplicate — verified empirically several ways), and BWS REST
+machine-auth could not be replicated outside the CLI. The rotator
+therefore writes a **handoff Secret** (`flux-system/litellm-rotator-handoff`)
+that IS the rotation source of truth; ExternalSecrets read it through a
+local kubernetes SecretStore (`local-litellm`, SA-scoped to exactly that
+secret), and Reloader rolls consumers. DR: the handoff/target Secrets
+live in etcd (backed up); BWS holds no litellm keys anymore — post-restore,
+re-rotate (a restored cluster's key values may be keys the DB has
+retired). Everything else (fail-safe gating, state, alerts, monthly
+cadence) shipped as designed. First fully automated production rotation
+of all three keys: 2026-12-02 21:08 UTC, ~40s total, 388 SpendLogs rows
+re-attributed, consumers verified cut over. See the worklog for the
+incident-grade debugging trail (PushSecret split brain, ES schema
+nits, state jsonpath bug).
 
 **Prerequisite:** the manual rotation flow (dual-key, temp alias,
 usage-history re-attribution, verified-cutover finisher) — proven
