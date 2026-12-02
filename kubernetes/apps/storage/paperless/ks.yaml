@@ -11,7 +11,7 @@ spec:
   dependsOn:
     - name: cluster-storage-longhorn
     - name: cluster-databases-postgres-clusters
-    - name: cluster-databases-redis
+    - name: cluster-databases-shared-redis
   path: ./kubernetes/apps/storage/paperless/app
   prune: true
   sourceRef:
