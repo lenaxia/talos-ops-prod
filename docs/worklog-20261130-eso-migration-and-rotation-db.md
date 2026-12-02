@@ -499,14 +499,18 @@ extended). Rotation delivery became `--deliver bws:` + `test bws:`
 (workstation CLI). Acceptance: full live rotation through
 BWS→ESO→Reloader with exact spend continuity.
 
-**The pivot — PushSecret is CREATE-ONLY for BWS.** Phase 2 needed
-in-cluster BWS writes. Verified PushSecret CAN write to BWS (a
-handoff→PushSecret→BWS→ExternalSecret chain was proven end-to-end with
-value round-trips) — but the update semantics are broken: every push
-whose internal lookup misses CREATES a duplicate (reproduced repeatedly,
-with a flushed sdk-server cache, via object touches, and with ID-based
-remoteRefs — the ID became the KEY NAME of a new secret). The BWS
-trio+their duplicates were deleted. BWS REST machine-auth also
+**The pivot — initially misdiagnosed as "PushSecret is CREATE-ONLY for
+BWS".** Phase 2 needed in-cluster BWS writes; the PushSecret kept
+creating duplicates instead of updating, so the loop was pivoted off
+BWS. CORRECTION (same night, after source review + a controlled test):
+the provider's push updates in place — code: list secrets → match
+(key, **note**, project) → UpdateSecret; my CLI-created originals had
+catalog-pointer notes while pushes were note-less → no match condition
+satisfied → fall-through CreateSecret. With matching notes an update
+landed in place, verified. The matching is stateless (list+compare each
+push) — restart-safe. Lesson: note discipline between CLI-created BWS
+secrets and PushSecret pushes; duplicates are the tell of a mismatch.
+The BWS REST auth dead-end stands. BWS REST machine-auth also
 dead-ended (token exchange `invalid_client` across scope/header/split
 variants; the CLI's exact request couldn't be captured — http scheme
 refused, echo-server didn't log bodies, binary strings revealed the

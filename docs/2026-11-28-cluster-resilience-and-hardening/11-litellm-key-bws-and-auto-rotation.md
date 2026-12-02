@@ -2,11 +2,17 @@
 
 **Date:** 2026-12-02
 **Status 2026-12-02 (evening):** EXECUTED, both phases — with one major
-architecture deviation discovered during implementation: **BWS is NOT in
-the rotation loop**. ESO's PushSecret proved CREATE-ONLY for the
-bitwardensecretsmanager provider (every update path silently creates a
-duplicate — verified empirically several ways), and BWS REST
-machine-auth could not be replicated outside the CLI. The rotator
+architecture deviation. Initial diagnosis blamed "PushSecret is
+CREATE-ONLY for BWS"; **that diagnosis was wrong** (corrected same
+night): the provider's push DOES update in place — the code path is
+list → match(key, note, project) → `UpdateSecret`. The real culprit was
+a **note mismatch** (CLI-created BWS secrets carried catalog-pointer
+notes; the pushes were note-less), which makes neither match condition
+true → fall-through to CreateSecret. Verified: with matching (empty)
+notes, a changed value updates in place, single secret, no duplicate.
+The push matching is stateless (fresh list+compare every push), so
+controller restarts are safe. BWS REST machine-auth remains a dead end
+(could not replicate the CLI's token exchange). The rotator
 therefore writes a **handoff Secret** (`flux-system/litellm-rotator-handoff`)
 that IS the rotation source of truth; ExternalSecrets read it through a
 local kubernetes SecretStore (`local-litellm`, SA-scoped to exactly that
