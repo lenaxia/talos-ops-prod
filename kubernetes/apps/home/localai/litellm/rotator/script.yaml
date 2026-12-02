@@ -350,7 +350,7 @@ data:
     # app-owned file, not a k8s Secret — no ExternalSecret/Reloader chain.
     # alias|pod|container|file|workload-to-restart
     AFLEET="
-    Home Assistant|home-assistant-0|home-assistant|/config/.storage/core.config_entries|sts/home-assistant
+    Home Assistant|home-assistant-0|main|/config/.storage/core.config_entries|sts/home-assistant
     "
 
     rotate_appfile() { # alias pod container file workload

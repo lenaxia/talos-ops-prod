@@ -55,7 +55,7 @@ secrets:
     description: LiteLLM virtual key — open-webui chat backend
   litellm-key-home-assistant:
     handler: litellm
-    params: {key: "Home Assistant", deliver: "appfile:home/home-assistant-0/home-assistant/config/.storage/core.config_entries"}
+    params: {key: "Home Assistant", deliver: "appfile:home/home-assistant-0/main/config/.storage/core.config_entries"}
     description: LiteLLM virtual key — HA assist pipeline (app-file consumer; restart HA after)
   # virtual keys delivered outside this repo (rotate with --deliver print):
   #   litellm-key-llmsafespaces-org  (llmsafespaces, k8s:llmsafespaces/…)
