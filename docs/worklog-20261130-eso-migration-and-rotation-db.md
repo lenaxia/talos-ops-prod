@@ -277,6 +277,32 @@ authelia 4/4 Running; ES SecretSynced; ks applied 7c05bbca Ready. Rotation:
 edit the BWS JSON, reconcile authelia. authelia's 14 file-keyed sops secrets
 stay sops (tier-0 file config) regardless.
 
+## Same-day: kopia sweep — audit complete, enrollment mechanism documented
+
+Accurate audit (43 sources): **19 fresh daily · 2 empty · 22 stale >7d.**
+Enrollment is OPT-IN per PVC: Kyverno policy `snapshot-cronjob-controller`
+generates a nightly `<pvc>-snap` CronJob for PVCs labeled
+`app.kubernetes.io/{name,instance}` + annotated
+`snapshot.home.arpa/enabled: "true"`. The generated job already co-locates via
+podAffinity on the app label (Multi-Attach guard). Stale sources are mostly
+opt-outs/decommissioned apps — NOT a systemic fault. Real work items:
+1. RE-ENROLL running apps missing labels/annotation: esphome (PVC has NO
+   labels), and verify jellyfin's migrated PVC (config-jellyfin-migrated is
+   annotated; its kopia source may be fresh — the stale 84d source is the old
+   statefulset path).
+2. INVESTIGATE jobs running-but-empty/stale: sonarr (empty series), kicad-
+   projects (1 empty snap), hajimari/nzbget (32d stale with live cronjobs —
+   check job pod status vs podAffinity).
+3. PURGE dead sources: linkwarden (app removed today), calibre x3, ersatztv,
+   node-red (700d), babybuddy (1380d), fmd2-test, radarr (1017d, superseded by
+   radarr-4k?) — owner verdicts needed.
+4. Escrow: ansible vault password stored as BWS secret `ansible-vault-pass`.
+Anonymous LDAP reads on the in-cluster directory FIXED (the mdb olcAccess set
+didn't grant anon read — Jellyfin's anonymous search now works: 16 plexaccess
+members returned; userPassword still hidden). Root cause of the earlier 53
+"no global superior knowledge" failures everywhere: my modify LDIF DNs were
+missing the `,cn=config` suffix — not a Debian quirk.
+
 ## Post-soak verification (due ~2026-12-01)
 
 - [ ] cloudflare-ddns next hourly run: HTTP 200 from Cloudflare API
