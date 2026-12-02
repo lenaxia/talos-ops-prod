@@ -94,8 +94,10 @@ data:
       printf '%s' "${1%%.*}" | jq -rR 'fromdateiso8601'
     }
     state_get() {
-      kubectl -n "$STATE_NS" get configmap "$STATE_CM" \
-        -o jsonpath="{.data.$1}" 2>/dev/null || true
+      # NOTE: keys contain dots (lastRotation.<alias>) — jsonpath would parse
+      # them as nested paths and silently return nothing; use jq
+      kubectl -n "$STATE_NS" get configmap "$STATE_CM" -o json 2>/dev/null \
+        | jq -r --arg k "$1" '.data[$k] // empty'
     }
     state_put() { # state_put <key> <value> — bootstraps the CM on first write
       kubectl -n "$STATE_NS" get configmap "$STATE_CM" >/dev/null 2>&1 \
