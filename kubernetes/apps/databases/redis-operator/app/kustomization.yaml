@@ -3,4 +3,6 @@ kind: Kustomization
 metadata:
   namespace: databases
 resources:
-  - helm-release.yaml
+  - crd.yaml
+  - rbac.yaml
+  - deployment.yaml

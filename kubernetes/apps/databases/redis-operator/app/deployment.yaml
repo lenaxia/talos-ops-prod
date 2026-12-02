@@ -1,0 +1,74 @@
+---
+# Vendored from upstream example/operator/all-redis-operator-resources.yaml
+# (operator final state; the project has no v1.3.0 git tag — chart 3.3.0 was
+# cut from master). Raw manifests instead of the published chart because
+# chart 3.3.0 ships a TEMPLATED file in helm's crds/ directory, which helm
+# never templates — helm-controller fails parsing it on every install
+# ("did not find expected node content"). See crd.yaml in this directory.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: redisoperator
+  namespace: databases
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: redisoperator
+  name: redisoperator
+  namespace: databases
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redisoperator
+  strategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: redisoperator
+    spec:
+      serviceAccountName: redisoperator
+      nodeSelector:
+        node-role.kubernetes.io/worker: "true"
+      containers:
+        - name: app
+          image: quay.io/spotahome/redis-operator:v1.3.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: metrics
+              containerPort: 9710
+          securityContext:
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1000
+          resources:
+            limits:
+              cpu: 100m
+              memory: 50Mi
+            requests:
+              cpu: 10m
+              memory: 50Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redisoperator
+  namespace: databases
+  labels:
+    app: redisoperator
+  annotations:
+    prometheus.io/path: /metrics
+    prometheus.io/port: "9710"
+    prometheus.io/scrape: "true"
+spec:
+  type: ClusterIP
+  ports:
+    - name: metrics
+      port: 9710
+      protocol: TCP
+      targetPort: metrics
+  selector:
+    app: redisoperator
