@@ -118,6 +118,10 @@ spec:
             envFrom:
               - secretRef:
                   name: &appname openwebui
+              # plan 11 phase 1: OPENAI_API_KEY (litellm virtual key) from
+              # BWS/ESO — single-purpose secret, field unset from sops copy
+              - secretRef:
+                  name: openwebui-litellm
 
             resources:
               requests:

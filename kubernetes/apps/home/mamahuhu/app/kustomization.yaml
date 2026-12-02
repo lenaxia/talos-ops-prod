@@ -8,4 +8,4 @@ commonLabels:
 resources:
   - helm-release.yaml
   - pvc-data.yaml
-  - secret.sops.yaml
+  - externalsecret.yaml

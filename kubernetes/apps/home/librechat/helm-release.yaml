@@ -138,10 +138,14 @@ spec:
 
             envFrom:
               # Secret carries: MONGO_URI, CREDS_KEY, CREDS_IV, JWT_SECRET,
-              # JWT_REFRESH_SECRET, OPENID_SESSION_SECRET, THEKAO_AI_API_KEY
+              # JWT_REFRESH_SECRET, OPENID_SESSION_SECRET
               # (THEKAO_AI_API_KEY is referenced from librechat.yaml below.)
               - secretRef:
                   name: *appname
+              # plan 11 phase 1: litellm virtual key from BWS/ESO
+              # (single-purpose secret, field unset from the sops copy)
+              - secretRef:
+                  name: librechat-litellm
 
             resources:
               requests:
