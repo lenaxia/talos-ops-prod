@@ -5,4 +5,5 @@ metadata:
 resources:
   - redis-replication.yaml
   - redis-sentinel.yaml
+  - service.yaml
   - secret.sops.yaml
