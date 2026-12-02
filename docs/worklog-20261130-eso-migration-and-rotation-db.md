@@ -550,3 +550,50 @@ Catalog: litellm entries now deliver `k8s:flux-system/litellm-rotator-handoff:<a
 audit checks k8s targets in-cluster + bws via CLI. Runbook S1 rewritten
 (no git in the loop; the rotator runs itself). force-flux-sync.sh +
 Reloader catch-up (mamahuhu/openwebui) + plan 11 status all updated.
+
+## 2026-12-02 (late night): BWS-loop revert + two production incidents
+
+Operator chose the full revert to the BWS-in-loop architecture after the
+corrected PushSecret findings (note-matching works; stateless matching).
+Reverted: ExternalSecrets back on the bws ClusterSecretStore, PushSecret
+restored with git-declared notes (data[].metadata — the note DISCIPLINE
+that prevents duplicate-forking), BWS trio re-seeded with current values.
+Audit gained a BWS duplicate guardrail (duplicates = note drift).
+
+**Timing fixes** (chain latency was the bottleneck): PushSecret
+refreshInterval 10m → 1m; the rotator re-triggers the ES pull every ~30s
+inside its wait loop; windows 15m → 20m. Acceptance run 1 of the BWS
+chain: open-webui full cycle OK; mamahuhu/librechat failed their gates.
+
+**Incident 1 — openwebui broken (user-reported: no successful
+connections).** Root cause: openwebui reads its litellm connection key
+from its OWN config DB (config table, openai.api_keys, thekao entry) —
+NOT the env. Rotations retired keys the app still presented. The env
+chain was healthy the whole time (pod env fp correct). Fixed live (DB
+entry + restart), and the rotator gained a post-cutover hook: update
+openai.api_keys + restart openwebui BEFORE retiring the old key.
+
+**Incident 2 — the hook's first run silently failed** (jq --rawfile ran
+before the value file existed), the flow continued, retired the old key,
+and left the app latently broken again. Fixed live again; hook hardened:
+value staged first, jq/JSON guarded, DB READ-BACK verification, any
+failure aborts the key before retirement.
+
+**Cutover gate redesign**: the startTime≥t_sync proxy raced Reloader's
+restart (detection could land after the restart → unpassable gate —
+mamahuhu failed twice while Reloader logs showed it firing). The gate
+now reads the key env var's fingerprint from the RUNNING pod (exec,
+hash-only) — the actual cutover, race-proof.
+
+**Cutover-gate race also explained job 2's mamahuhu failure**: reloader
+events + pod start prove the restart happened; the gate just couldn't
+see it.
+
+**Final state (23:2x)**: full validation run — mamahuhu/librechat
+pendings promoted (self-heal ✓ + interval-gate skip ✓), open-webui
+rotated through the complete chain: generate → handoff → PushSecret →
+BWS → ES → Reloader → env-gate ✓ → app-DB hook + read-back ✓ → retire +
+300 rows + counter 17.37 ✓. App verified healthy (0 token_not_found,
+models flowing). Also rotated on request: github/lenaxia/LLMSafeSpace
+(65,304 rows!) and gh-talos-ops-prod (7,017 rows) — new keys delivered
+to /tmp files (0600), never displayed.
