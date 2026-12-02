@@ -597,3 +597,40 @@ BWS → ES → Reloader → env-gate ✓ → app-DB hook + read-back ✓ → ret
 models flowing). Also rotated on request: github/lenaxia/LLMSafeSpace
 (65,304 rows!) and gh-talos-ops-prod (7,017 rows) — new keys delivered
 to /tmp files (0600), never displayed.
+
+## 2026-12-02 (final): the same treatment for other special-handling consumers
+
+Operator: "do the same treatment for other projects that use llms but
+need special handling like openwebui". Full consumer survey:
+
+- **env-based (already automated)**: mamahuhu (secretKeyRef), librechat
+  (envFrom + sentinel rewrite at boot — the platform endpoint is
+  restart-safe; user-added custom endpoints in Mongo are user-managed).
+- **openwebui**: handled earlier tonight (config-DB hook + read-back).
+- **Home Assistant** — the NEW case: its litellm keys (Home Assistant,
+  hass-openai-tts) live in `/config/.storage/core.config_entries`
+  (UI-configured, JSON on the PVC) — no k8s Secret in the path at all.
+  Implemented **appfile mode** in both the tool
+  (`--deliver appfile:ns/pod/container/file`) and the rotator (AFLEET):
+  fingerprint-match the old key's hash against every sk- value in the
+  file, replace via stdin-fed sed (values never in exec argv), restart
+  the workload (RBAC: sts patch), verify the new fp is in the file, then
+  retire + re-attribute. The handoff Secret keeps a BWS DR copy via the
+  note-disciplined PushSecret. Validated live: full rotation + HA
+  restart + 1.32 spend carried. `ha-assistant` alias doesn't exist
+  (stale runbook row); hass-openai-tts dormant since April — excluded
+  from the monthly fleet (pointless HA restarts).
+- **llmsafespaces-org**: provider credentials are stored ENCRYPTED in
+  llmsafespacespg (ciphertext + KEK/key_version, master-secret-wrapped)
+  — SQL-updatable is impossible. Rotation must go through the app's
+  admin API (internal-token auth) — recorded as a follow-up; classified
+  manual until then.
+- **sillytavern**: undeployed (ks.yaml commented out) — dormant; when it
+  returns its PVC secrets.json gets the appfile treatment.
+- HA's third sk- key is a direct OpenAI key (external provider) — out of
+  scope by definition.
+
+Bugs on the way: jq fromdateiso8601 requires the trailing Z (postgres
+timestamps lack it — epoch() normalizes now); container name for the HA
+pod is `main` not `home-assistant`; state ConfigMap keys can't contain
+spaces (alias sanitized to underscores).
