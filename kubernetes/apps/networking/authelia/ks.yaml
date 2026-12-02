@@ -25,7 +25,8 @@ spec:
   interval: 30m
   wait: true
   retryInterval: 1m
-  timeout: 3m
+  # authelia ES sync + helm upgrade + rollout exceeds the 3m default
+  timeout: 10m0s
     #  postBuild:
     #    substituteFrom:
     #      kind: secret
