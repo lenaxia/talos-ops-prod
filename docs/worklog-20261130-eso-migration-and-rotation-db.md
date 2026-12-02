@@ -258,12 +258,24 @@ authelia pods stable, ES SecretSynced. Note: the rendered config contains
 authelia's own go-template jwks syntax ({{ secret ... }}) — expected, do not
 yaml-parse it for validation; grep client_id counts instead.
 
-**State:** BWS key authelia-oidc-clients retained (content: resolved 16-client
-JSON — reusable). ExternalSecret removed from kustomization. The remaining
-work for the authelia ESO block: offline repro (helm template), then either
-the correct valuesFrom incantation or the postRenderers patch approach
-(postRenderers already proven on this chart for the smtp-ca fix). authelia's
-14 file-keyed sops secrets stay sops (tier-0 file config) regardless.
+**State: RESOLVED same night.** The valuesFrom design WORKS — the failures
+were a stack of compounding issues, not the design:
+1. REAL bug: the placeholder `clients: []` in spec.values CLOBBERS the
+   valuesFrom merge (flux precedence: spec.values > valuesFrom). Removed —
+   spec.values must not set a path that valuesFrom owns.
+2. The authelia ks was WEDGED on a stale artifact for ~40 min (in-flight
+   reconcile + repeated broken helm attempts), which masked the fix and
+   kept pruning the ES/secret. ks timeout bumped 3m -> 10m (ES sync + helm
+   upgrade + rollout exceed 3m). Final unstick: suspend ks, apply the ES
+   manually, force helm reconcile, resume ks.
+3. Non-issues confirmed: valuesFrom WITHOUT targetPath + a full-nesting
+   values fragment (configMap.identity_providers.oidc.clients) deep-merges
+   correctly; the authelia chart's go-template jwks syntax breaks naive
+   yaml parsing of the rendered config — grep client_id counts instead.
+GREEN: valuesFrom merge renders all 16 clients + argon2id hashes from BWS;
+authelia 4/4 Running; ES SecretSynced; ks applied 7c05bbca Ready. Rotation:
+edit the BWS JSON, reconcile authelia. authelia's 14 file-keyed sops secrets
+stay sops (tier-0 file config) regardless.
 
 ## Post-soak verification (due ~2026-12-01)
 
