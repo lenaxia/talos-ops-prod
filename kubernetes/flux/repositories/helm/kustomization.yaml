@@ -51,7 +51,6 @@ resources:
   - piraeus.yaml
   - podinfo-charts.yaml
   - skater-charts.yaml
-  - spotahome-redis-operator-charts.yaml
   - timescale-charts.yaml
   - traefik-charts.yaml
   - vmware-tanzu-charts.yaml
