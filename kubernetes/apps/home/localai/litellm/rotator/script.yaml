@@ -344,6 +344,133 @@ data:
       fi
     }
 
+    # app-file consumers (Home Assistant class): the key lives inside an
+    # app-owned file, not a k8s Secret — no ExternalSecret/Reloader chain.
+    # alias|pod|container|file|workload-to-restart
+    AFLEET="
+    Home Assistant|home-assistant-0|home-assistant|/config/.storage/core.config_entries|sts/home-assistant
+    "
+
+    rotate_appfile() { # alias pod container file workload
+      alias="$1" pod="$2" container="$3" file="$4" workload="$5"
+      echo "=== [$alias] (appfile)"
+      skey=$(printf '%s' "$alias" | tr ' ' '_')   # state CM keys cannot contain spaces
+      last=$(state_get "lastRotation.$skey"); last="${last:-0}"
+      now=$(date +%s)
+      if [ "$FORCE" != true ] && [ $(( (now - last) / 86400 )) -lt "$INTERVAL_DAYS" ]; then
+        echo "skip: rotated $(( (now - last) / 86400 ))d ago (interval ${INTERVAL_DAYS}d)"
+        return 0
+      fi
+
+      old_row=$(dbq "SELECT row_to_json(t) FROM (SELECT token, key_alias, expires, max_budget, spend, \
+          models, aliases, config, team_id, user_id, permissions, tpm_limit, rpm_limit, \
+          max_parallel_requests, metadata, budget_duration, organization_id \
+        FROM \"LiteLLM_VerificationToken\") t WHERE key_alias = '$alias'")
+      [ -n "$old_row" ] || { echo "FAIL: no litellm key '$alias'"; FAILURES=$((FAILURES+1)); return 0; }
+      old_hash=$(printf '%s' "$old_row" | jq -r .token)
+
+      # resolve a stale pending first: promote if its value is live in the file
+      prow=$(dbq "SELECT row_to_json(t) FROM (SELECT token, metadata FROM \"LiteLLM_VerificationToken\" WHERE key_alias = '${alias}-rotating') t")
+      if [ -n "$prow" ]; then
+        pending_fp=$(printf '%s' "$prow" | jq -r .token | cut -c1-12)
+        infile=$(kubectl -n home exec "$pod" -c "$container" -- sh -c \
+          "grep -oE 'sk-[A-Za-z0-9_-]+' '$file'" 2>/dev/null | while read -r K; do
+            printf '%s' "$K" | sha256sum | cut -c1-12
+          done | grep -c "$pending_fp" || true)
+        if [ "$infile" -gt 0 ]; then
+          new_hash=$(printf '%s' "$prow" | jq -r .token)
+          api POST /key/delete "{\"keys\":[\"$old_hash\"]}" >/dev/null 2>&1 || true
+          out=$(dbq "UPDATE \"LiteLLM_SpendLogs\" SET api_key = '$new_hash' WHERE api_key = '$old_hash'") || out=""
+          api POST /key/update "{\"key\":\"$new_hash\",\"key_alias\":\"$alias\"}" >/dev/null \
+            || { echo "FAIL: pending rename"; FAILURES=$((FAILURES+1)); return 0; }
+          state_put "lastRotation.$skey" "$now" || true
+          state_put "lastHash.$skey" "$new_hash" || true
+          echo "pending promoted — rotation complete"
+          return 0
+        fi
+        api POST /key/delete "{\"keys\":[\"$(printf '%s' "$prow" | jq -r .token)\"]}" >/dev/null 2>&1 \
+          || { echo "FAIL: dropping abandoned pending"; FAILURES=$((FAILURES+1)); return 0; }
+        echo "abandoned pending dropped (value never reached the app file)"
+      fi
+
+      old_expires=$(printf '%s' "$old_row" | jq -r '.expires // empty')
+      duration=""
+      if [ -n "$old_expires" ]; then
+        left=$(( ($(epoch "$old_expires") - now) / 86400 + 1 ))
+        [ "$left" -gt 0 ] && duration="${left}d"
+      fi
+      payload=$(jq -c -n --argjson row "$old_row" \
+        --arg alias "${alias}-rotating" --arg rotated_from "$old_hash" \
+        --arg rotated_at "$(date -u +%F)" --arg duration "$duration" '
+        ($row | {key_alias, models, aliases, config, team_id, user_id, permissions,
+                  tpm_limit, rpm_limit, max_parallel_requests, metadata,
+                  max_budget, budget_duration, organization_id}
+          | with_entries(select(.value != null)))
+        | .key_alias = $alias
+        | .metadata = ((.metadata // {}) + {rotated_from: $rotated_from, rotated_at: $rotated_at})
+        | if $duration != "" then .duration = $duration else . end')
+      if [ "$DRY_RUN" = true ]; then
+        echo "DRY-RUN: would rotate '$alias', replace the fp-matched key in $pod:$file,"
+        echo "         restart $workload, verify, then retire + re-attribute"
+        return 0
+      fi
+
+      resp=$(api POST /key/generate "$payload") || { echo "FAIL: /key/generate"; FAILURES=$((FAILURES+1)); return 0; }
+      newkey=$(printf '%s' "$resp" | jq -r '.key')
+      [ "${#newkey}" -gt 10 ] || { echo "FAIL: generate response missing key"; FAILURES=$((FAILURES+1)); return 0; }
+      newfp=$(printf '%s' "$newkey" | sha256sum | cut -c1-12)
+
+      # mirror into the handoff (BWS DR copy) — field name sanitized
+      printf '%s' "$newkey" | base64 | tr -d '\n' > /tmp/na.b64
+      kubectl -n "$STATE_NS" get secret "$HANDOFF" -o json \
+        | jq --arg f "$skey" --rawfile v /tmp/na.b64 \
+             '.data[$f] = $v | .metadata |= {name: .name, namespace: .namespace}' \
+        | kubectl apply -f - >/dev/null || echo "WARN: handoff mirror failed (non-fatal)" >&2
+      rm -f /tmp/na.b64
+
+      # find + replace the old value in the app file (fingerprint-matched;
+      # values via stdin, never in exec argv)
+      oldval=""
+      for K in $(kubectl -n home exec "$pod" -c "$container" -- sh -c \
+        "grep -oE 'sk-[A-Za-z0-9_-]+' '$file'" 2>/dev/null); do
+        [ "$(printf '%s' "$K" | sha256sum | cut -c1-64)" = "$old_hash" ] && oldval="$K" && break
+      done
+      [ -n "$oldval" ] || { echo "FAIL: old key value not found in $file"; FAILURES=$((FAILURES+1)); return 0; }
+      { printf '%s\n' "$oldval"; printf '%s\n' "$newkey"; } |
+        kubectl exec -i -n home "$pod" -c "$container" -- sh -c \
+          'read OLD; read NEW; sed -i "s/$OLD/$NEW/" "'"$file"'"' >/dev/null 2>&1 \
+        || { echo "FAIL: appfile sed"; FAILURES=$((FAILURES+1)); return 0; }
+
+      # restart the app (it caches config at boot) and wait
+      kubectl -n home rollout restart "$workload" >/dev/null \
+        || { echo "FAIL: rollout restart $workload"; FAILURES=$((FAILURES+1)); return 0; }
+      kubectl -n home rollout status "$workload" --timeout=300s >/dev/null \
+        || { echo "FAIL: $workload did not roll"; FAILURES=$((FAILURES+1)); return 0; }
+
+      # verify: the file now carries the new key, not the old
+      hasnew=$(kubectl -n home exec "$pod" -c "$container" -- sh -c \
+        "grep -oE 'sk-[A-Za-z0-9_-]+' '$file'" 2>/dev/null | while read -r K; do
+          printf '%s' "$K" | sha256sum | cut -c1-12
+        done | grep -c "$newfp" || true)
+      [ "$hasnew" -gt 0 ] || { echo "FAIL: new key not present in $file after restart"; FAILURES=$((FAILURES+1)); return 0; }
+
+      # retire + re-attribute + counter sync (same as ES-mode)
+      new_hash=$(dbq "SELECT token FROM \"LiteLLM_VerificationToken\" WHERE key_alias = '${alias}-rotating'")
+      api POST /key/delete "{\"keys\":[\"$old_hash\"]}" >/dev/null \
+        || { echo "FAIL: old key delete"; FAILURES=$((FAILURES+1)); return 0; }
+      api POST /key/update "{\"key\":\"$new_hash\",\"key_alias\":\"$alias\"}" >/dev/null \
+        || echo "WARN: rename-back failed" >&2
+      out=$(dbq "UPDATE \"LiteLLM_SpendLogs\" SET api_key = '$new_hash' WHERE api_key = '$old_hash'") || out=""
+      logsum=$(dbq "SELECT coalesce(sum(spend), 0) FROM \"LiteLLM_SpendLogs\" WHERE api_key = '$new_hash'")
+      if [ "$(printf '%s' "$logsum" | jq -r '. > 0')" = true ]; then
+        api POST /key/update "{\"key\":\"$new_hash\",\"spend\":$logsum}" >/dev/null || true
+      fi
+      state_put "lastRotation.$skey" "$now" || true
+      state_put "lastHash.$skey" "$new_hash" || true
+      state_put "status.$skey" "ok $(date -u +%FT%TZ) fp=$newfp" || true
+      echo "OK (appfile: $file, $workload restarted, $logsum spend carried)"
+    }
+
     echo "litellm-key-rotator run $(date -u +%FT%TZ) dry=$DRY_RUN force=$FORCE only=${ONLY:-all}"
     printf '%s\n' "$FLEET" > /tmp/fleet.txt
     while read -r alias es tsec tkey label envvar; do
@@ -352,6 +479,13 @@ data:
       finish_pending "$alias" "$es" "$tsec" "$tkey" || true
       rotate_one "$alias" "$es" "$tsec" "$tkey" "$label" "$envvar"
     done < /tmp/fleet.txt
+
+    printf '%s\n' "$AFLEET" | grep -v '^$' > /tmp/afleet.txt
+    while IFS='|' read -r alias pod container file workload; do
+      [ -n "$alias" ] || continue
+      if [ -n "$ONLY" ] && [ "$ONLY" != "$alias" ]; then continue; fi
+      rotate_appfile "$alias" "$pod" "$container" "$file" "$workload"
+    done < /tmp/afleet.txt
 
     if [ "$FAILURES" -gt 0 ]; then
       echo "run complete with $FAILURES failure(s) — job exits non-zero (alerts fire)"
