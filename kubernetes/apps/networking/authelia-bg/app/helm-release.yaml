@@ -99,9 +99,15 @@ spec:
         ldap:
           enabled: true
           implementation: custom
-          address: "ldap://192.168.0.120"
+          # plan 01 cutover: in-cluster OpenLDAP replaced the NAS directory
+          # (the migrated autheliauser hash verifies the same bind password)
+          address: "ldaps://openldap.utilities.svc.cluster.local:636"
           timeout: 5s
           start_tls: false
+          tls:
+            server_name: ""
+            skip_verify: true
+            minimum_version: TLS1.2
           base_dn: "dc=kao,dc=family"
           additional_users_dn: "cn=users"
           users_filter: "(&({username_attribute}={input})(objectClass=posixAccount))"
