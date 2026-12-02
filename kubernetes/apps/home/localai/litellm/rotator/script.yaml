@@ -1,0 +1,300 @@
+---
+# plan 11 phase 2: the in-cluster rotator. POSIX sh (busybox ash,
+# alpine/k8s image: kubectl + curl + jq). Wraps the SAME flow as
+# scripts/rotate-litellm-key.sh minus the operator:
+#
+#   generate (metadata copy, temp alias)
+#   → handoff Secret (values never in git, never in argv)
+#   → PushSecret → BWS → ExternalSecret → target Secret
+#   → Reloader restarts the consumer
+#   → CUTOVER PROOF: target Secret fingerprint == new key AND the consumer
+#     pod restarted after the Secret changed (its env holds the new value)
+#   → only then: retire old key, re-attribute SpendLogs, sync the counter,
+#     rename back
+#
+# Fail-safe: retirement is GATED on verified cutover. Any failure leaves a
+# stable dual-key window (new key parked under <alias>-rotating, consumer
+# still on the old key) — the next run finds the pending state via the DB
+# and finishes or retries. A stuck pending alerts via the job's non-zero
+# exit (VMRule: LitellmKeyRotationJobFailed).
+#
+# State: ConfigMap litellm-key-rotator-state (timestamps + hashes — hashes
+# are not usable as keys). The handoff Secret holds live values for every
+# managed key; INVARIANT: handoff field == BWS value == target Secret value
+# at all times except mid-rotation (PushSecret replace-pushes the unchanged
+# siblings as no-ops).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-key-rotator-script
+  namespace: flux-system
+data:
+  rotate.sh: |
+    #!/bin/sh
+    # litellm-key-rotator — plan 11 phase 2. Usage:
+    #   rotate.sh [--dry-run] [--force] [--key <alias>]
+    set -eu
+
+    LITELLM_BASE="${LITELLM_BASE:-http://litellm.home.svc.cluster.local:4000}"
+    STATE_NS=flux-system
+    STATE_CM=litellm-key-rotator-state
+    HANDOFF=litellm-rotator-handoff
+    INTERVAL_DAYS=30
+    DRY_RUN=false
+    FORCE=false
+    ONLY=""
+    MASTER=""
+
+    _want_key=false
+    for a in "$@"; do
+      case "$a" in
+        --dry-run) DRY_RUN=true ;;
+        --force)   FORCE=true ;;
+        --key)     _want_key=true ;;
+        *) if [ "$_want_key" = true ]; then ONLY="$a"; _want_key=false; fi ;;
+      esac
+    done
+
+    # fleet: alias externalsecret target-secret target-key pod-label
+    FLEET="
+    mamahuhu mamahuhu-litellm mamahuhu litellm-api-key app.kubernetes.io/name=mamahuhu
+    librechat librechat-litellm librechat-litellm THEKAO_AI_API_KEY app.kubernetes.io/name=librechat
+    open-webui openwebui-litellm openwebui-litellm OPENAI_API_KEY app.kubernetes.io/name=openwebui
+    "
+
+    PGPOD=""
+    pgpod() {
+      [ -n "$PGPOD" ] && { printf '%s' "$PGPOD"; return 0; }
+      PGPOD=$(kubectl get pods -n databases -l cnpg.io/cluster=defaultpg,role=primary \
+        -o jsonpath='{.items[0].metadata.name}')
+      [ -n "$PGPOD" ] || { echo "FAIL: no CNPG primary found"; return 1; }
+      printf '%s' "$PGPOD"
+    }
+    dbq() { # dbq <sql> — single value/statement via kubectl exec
+      kubectl exec -n databases "$(pgpod)" -c postgres -- \
+        psql -U postgres -d litellm -tAc "$1"
+    }
+    master() {
+      [ -n "$MASTER" ] && return 0
+      MASTER=$(kubectl -n home get secret litellm \
+        -o jsonpath='{.data.LITELLM_MASTER_KEY}' | base64 -d)
+      [ "${#MASTER}" -gt 10 ] || { echo "FAIL: master key unreadable"; return 1; }
+    }
+    api() { # api <method> <path> [json-body]
+      master
+      if [ $# -ge 3 ]; then
+        curl -sf -X "$1" -H "Authorization: Bearer $MASTER" \
+          -H 'Content-Type: application/json' -d "$3" "$LITELLM_BASE$2"
+      else
+        curl -sf -X "$1" -H "Authorization: Bearer $MASTER" "$LITELLM_BASE$2"
+      fi
+    }
+    fp() { sha256sum | cut -c1-12; }
+    epoch() { # epoch <rfc3339> — k8s timestamps to unix via jq
+      printf '%s' "${1%%.*}" | jq -rR 'fromdateiso8601'
+    }
+    state_get() {
+      kubectl -n "$STATE_NS" get configmap "$STATE_CM" \
+        -o jsonpath="{.data.$1}" 2>/dev/null || true
+    }
+    state_put() { # state_put <key> <value>
+      kubectl -n "$STATE_NS" get configmap "$STATE_CM" -o json 2>/dev/null \
+        | jq --arg k "$1" --arg v "$2" \
+             '.data[$k] = $v | .metadata |= {name: .name, namespace: .namespace, labels: .labels}' \
+        | kubectl apply -f - >/dev/null
+    }
+
+    FAILURES=0
+
+    rotate_one() {
+      alias="$1" es="$2" tsec="$3" tkey="$4" label="$5"
+      echo "=== [$alias]"
+
+      # interval gate (state carries only timestamps/hashes)
+      last=$(state_get "lastRotation.$alias"); last="${last:-0}"
+      now=$(date +%s)
+      age_days=$(( (now - last) / 86400 ))
+      if [ "$FORCE" != true ] && [ "$age_days" -lt "$INTERVAL_DAYS" ]; then
+        echo "skip: rotated ${age_days}d ago (interval ${INTERVAL_DAYS}d)"
+        return 0
+      fi
+
+      old_row=$(dbq "SELECT row_to_json(t) FROM (SELECT token, key_alias, expires, max_budget, spend,
+          models, aliases, config, team_id, user_id, permissions, tpm_limit, rpm_limit,
+          max_parallel_requests, metadata, budget_duration, organization_id
+        FROM \"LiteLLM_VerificationToken\") t WHERE key_alias = '$alias'")
+      [ -n "$old_row" ] || { echo "FAIL: no litellm key '$alias'"; FAILURES=$((FAILURES+1)); return 0; }
+      old_hash=$(printf '%s' "$old_row" | jq -r .token)
+      old_expires=$(printf '%s' "$old_row" | jq -r '.expires // empty')
+
+      # lifetime: copy remaining days; --days 0 equivalent when old never expires
+      duration=""
+      if [ -n "$old_expires" ]; then
+        left=$(( ($(epoch "$old_expires") - now) / 86400 + 1 ))
+        if [ "$left" -gt 0 ]; then duration="${left}d"; fi
+      fi
+
+      payload=$(jq -c -n --argjson row "$old_row" \
+        --arg alias "${alias}-rotating" --arg rotated_from "$old_hash" \
+        --arg rotated_at "$(date -u +%F)" --arg duration "$duration" '
+        ($row | {key_alias, models, aliases, config, team_id, user_id, permissions,
+                  tpm_limit, rpm_limit, max_parallel_requests, metadata,
+                  max_budget, budget_duration, organization_id}
+          | with_entries(select(.value != null)))
+        | .key_alias = $alias
+        | .metadata = ((.metadata // {}) +
+            {rotated_from: $rotated_from, rotated_at: $rotated_at, rotation_spend_carry: 0})
+        | if $duration != "" then .duration = $duration else . end')
+
+      if [ "$DRY_RUN" = true ]; then
+        echo "DRY-RUN: would generate '$alias-rotating' (old hash $(printf '%s' "$old_hash" | cut -c1-12)…),"
+        echo "         deliver via handoff+PushSecret → $es → $tsec/$tkey, verify cutover on $label,"
+        echo "         then retire + re-attribute + rename. duration='$duration'"
+        return 0
+      fi
+
+      # 1. generate
+      resp=$(api POST /key/generate "$payload") || { echo "FAIL: /key/generate"; FAILURES=$((FAILURES+1)); return 0; }
+      newkey=$(printf '%s' "$resp" | jq -r '.key')
+      [ "${#newkey}" -gt 10 ] || { echo "FAIL: generate response missing key"; FAILURES=$((FAILURES+1)); return 0; }
+      printf '%s' "$newkey" > /tmp/newkey
+      newfp=$(fp < /tmp/newkey)
+
+      # 2. handoff Secret (value via file, never argv) — one field, siblings untouched
+      base64 /tmp/newkey | tr -d '\n' > /tmp/newkey.b64
+      kubectl -n "$STATE_NS" get secret "$HANDOFF" -o json \
+        | jq --arg f "$alias" --rawfile v /tmp/newkey.b64 \
+             '.data[$f] = $v | .metadata |= {name: .name, namespace: .namespace, labels: .labels}' \
+        | kubectl apply -f - >/dev/null \
+        || { echo "FAIL: handoff update"; FAILURES=$((FAILURES+1)); return 0; }
+      rm -f /tmp/newkey /tmp/newkey.b64
+      echo "generated + staged in handoff (fp=$newfp)"
+
+      # 3. trigger push (→ BWS) and pull (ESO → target Secret)
+      kubectl -n "$STATE_NS" annotate pushsecret litellm-rotator \
+        reconcile.external-secrets.io/triggeredAt="$(date +%s)" --overwrite >/dev/null 2>&1 || true
+      kubectl -n home annotate externalsecret "$es" \
+        reconcile.external-secrets.io/triggeredAt="$(date +%s)" --overwrite >/dev/null
+
+      # 4. wait for the target Secret to carry the new value (ESO+PushSecret round-trip)
+      synced=""
+      i=0
+      while [ $i -lt 90 ]; do
+        cur=$(kubectl -n home get secret "$tsec" -o jsonpath="{.data.$tkey}" 2>/dev/null \
+          | base64 -d | fp)
+        if [ "$cur" = "$newfp" ]; then synced=yes; break; fi
+        sleep 5; i=$((i+1))
+      done
+      if [ "$synced" != yes ]; then
+        echo "FAIL: target secret $tsec never picked up the new value (fp $cur != $newfp)"
+        echo "      dual-key window left open — consumer unaffected; retry next run"
+        FAILURES=$((FAILURES+1)); return 0
+      fi
+      t_sync=$(date +%s)
+      echo "target secret synced (fp=$newfp)"
+
+      # 5. cutover proof: the consumer pod must have restarted AFTER the sync
+      #    (env from Secret resolves at container start — a pod started before
+      #    t_sync still holds the old key; Reloader restarts on change)
+      cut=""
+      i=0
+      while [ $i -lt 90 ]; do
+        started=$(kubectl -n home get pods -l "$label" -o jsonpath='{.items[0].status.startTime}')
+        if [ -n "$started" ] && [ "$(epoch "$started")" -ge "$t_sync" ]; then cut=yes; break; fi
+        sleep 5; i=$((i+1))
+      done
+      if [ "$cut" != yes ]; then
+        echo "FAIL: consumer ($label) never restarted onto the new value"
+        echo "      dual-key window left open; check Reloader; retry next run"
+        FAILURES=$((FAILURES+1)); return 0
+      fi
+      echo "consumer restarted after sync (start=$started) — cutover verified"
+
+      # 6. auth-check the new key before retiring anything
+      code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $newkey" \
+        "$LITELLM_BASE/v1/models" 2>/dev/null || echo 000)
+      [ "$code" = 200 ] || { echo "FAIL: new key auth-check HTTP $code"; FAILURES=$((FAILURES+1)); return 0; }
+
+      # 7. retire old, rename new, re-attribute history, sync counter
+      new_hash=$(dbq "SELECT token FROM \"LiteLLM_VerificationToken\" WHERE key_alias = '${alias}-rotating'")
+      [ "${#new_hash}" -eq 64 ] || { echo "FAIL: new key row not found"; FAILURES=$((FAILURES+1)); return 0; }
+      api POST /key/delete "{\"keys\":[\"$old_hash\"]}" >/dev/null \
+        || { echo "FAIL: old key delete"; FAILURES=$((FAILURES+1)); return 0; }
+      api POST /key/update "{\"key\":\"$new_hash\",\"key_alias\":\"$alias\"}" >/dev/null \
+        || echo "WARN: rename-back failed — key keeps alias '$alias-rotating'" >&2
+      moved=0; p=0
+      while [ $p -lt 3 ]; do
+        out=$(dbq "UPDATE \"LiteLLM_SpendLogs\" SET api_key = '$new_hash' WHERE api_key = '$old_hash'") || out=""
+        n=$(printf '%s' "$out" | grep -oE '[0-9]+' || true); n="${n:-0}"
+        moved=$((moved + n)); [ "$n" -eq 0 ] && break
+        sleep 3; p=$((p+1))
+      done
+      logsum=$(dbq "SELECT coalesce(sum(spend), 0) FROM \"LiteLLM_SpendLogs\" WHERE api_key = '$new_hash'")
+      if [ "$(printf '%s' "$logsum" | jq -r '. > 0')" = true ]; then
+        api POST /key/update "{\"key\":\"$new_hash\",\"spend\":$logsum}" >/dev/null \
+          || echo "WARN: counter sync failed (history is safe in the logs)" >&2
+      fi
+      echo "retired old $(printf '%s' "$old_hash" | cut -c1-12)…, re-attributed $moved log rows, counter=$logsum"
+
+      # 8. record state
+      state_put "lastRotation.$alias" "$now" || true
+      state_put "lastHash.$alias" "$new_hash" || true
+      state_put "status.$alias" "ok $(date -u +%FT%TZ) fp=$newfp" || true
+      echo "OK"
+    }
+
+    # finish a stale pending first? The finisher logic IS the same flow:
+    # a pending -rotating key has a live handoff/BWS/target value; the next
+    # run's old-alias lookup finds the ORIGINAL key (or nothing if already
+    # retired) — when the original is gone the generate step 400s (unique
+    # alias). Handle: if no row for '$alias' but '$alias-rotating' exists,
+    # just finish it (retire nothing, rename + re-attribute vs rotated_from).
+    finish_pending() {
+      alias="$1"
+      prow=$(dbq "SELECT row_to_json(t) FROM (SELECT token, metadata FROM \"LiteLLM_VerificationToken\") t WHERE key_alias = '${alias}-rotating'")
+      [ -n "$prow" ] || return 0
+      echo "=== [$alias] finishing stale pending rotation"
+      old_hash=$(printf '%s' "$prow" | jq -r '.metadata.rotated_from // empty')
+      new_hash=$(printf '%s' "$prow" | jq -r .token)
+      if [ "$DRY_RUN" != true ]; then
+        if [ -n "$old_hash" ]; then
+          # verify the consumer really is on the pending key's value first:
+          # target fp must equal the pending key's fingerprint — but the
+          # value is only in the handoff Secret; compare via target
+          hand=$(kubectl -n "$STATE_NS" get secret "$HANDOFF" \
+            -o jsonpath="{.data.$alias}" 2>/dev/null | base64 -d | fp)
+          tcur=$(kubectl -n home get secret "$3" -o jsonpath="{.data.$4}" 2>/dev/null | base64 -d | fp)
+          if [ -n "$hand" ] && [ "$hand" = "$tcur" ]; then
+            api POST /key/delete "{\"keys\":[\"$old_hash\"]}" >/dev/null \
+              || echo "WARN: stale old key delete failed" >&2
+            moved=0
+            out=$(dbq "UPDATE \"LiteLLM_SpendLogs\" SET api_key = '$new_hash' WHERE api_key = '$old_hash'") || out=""
+            moved=$(printf '%s' "$out" | grep -oE '[0-9]+' || true); moved="${moved:-0}"
+            echo "swept $moved straggler log rows"
+          else
+            echo "pending value not live in consumer yet — leaving window open"
+            FAILURES=$((FAILURES+1)); return 0
+          fi
+        fi
+        api POST /key/update "{\"key\":\"$new_hash\",\"key_alias\":\"$alias\"}" >/dev/null \
+          || { echo "FAIL: pending rename"; FAILURES=$((FAILURES+1)); return 0; }
+        state_put "lastRotation.$alias" "$(date +%s)" || true
+        state_put "lastHash.$alias" "$new_hash" || true
+        echo "OK (pending promoted)"
+      fi
+    }
+
+    echo "litellm-key-rotator run $(date -u +%FT%TZ) dry=$DRY_RUN force=$FORCE only=${ONLY:-all}"
+    printf '%s\n' "$FLEET" > /tmp/fleet.txt
+    while read -r alias es tsec tkey label; do
+      [ -n "$alias" ] || continue
+      if [ -n "$ONLY" ] && [ "$ONLY" != "$alias" ]; then continue; fi
+      finish_pending "$alias" "$es" "$tsec" "$tkey" || true
+      rotate_one "$alias" "$es" "$tsec" "$tkey" "$label"
+    done < /tmp/fleet.txt
+
+    if [ "$FAILURES" -gt 0 ]; then
+      echo "run complete with $FAILURES failure(s) — job exits non-zero (alerts fire)"
+      exit 1
+    fi
+    echo "run complete: all keys ok"

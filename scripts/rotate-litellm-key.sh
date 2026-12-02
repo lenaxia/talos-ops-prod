@@ -312,6 +312,7 @@ bws_secret_id() { # bws_secret_id <key> — echoes the BWS secret id
 
 deliver_bws() { # deliver_bws <bws-key> <value> — one-sided push; ESO syncs
   local key="$1" value="$2" id fp
+  bws_token   # before the $() subshells — their exports don't propagate up
   id=$(bws_secret_id "$key")
   bws secret edit "$id" --key "$key" --value "$value" --output none >/dev/null     || die "bws secret edit failed on '$key'"
   fp=$(printf '%s' "$value" | sha256sum | cut -c1-12)
