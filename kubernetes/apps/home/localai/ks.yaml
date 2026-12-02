@@ -240,6 +240,11 @@ kind: Kustomization
 metadata:
   name: cluster-home-litellm-rotator
   namespace: flux-system
+  labels:
+    # the rotator's ConfigMap embeds a shell script full of ${VAR} syntax —
+    # Flux strict substitution would treat those as its own and fail. No
+    # substitutions needed here (values come from live Secrets, not postBuild)
+    substitution.flux.home.arpa/disabled: "true"
 spec:
   dependsOn:
     - name: cluster-flux-system-external-secrets-config
