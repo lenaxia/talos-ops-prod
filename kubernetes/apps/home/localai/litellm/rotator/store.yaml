@@ -20,7 +20,7 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: eso-litellm-reader
-  namespace: flux-system
+  namespace: home
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -45,7 +45,7 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: eso-litellm-reader
-    namespace: flux-system
+    namespace: home
 ---
 apiVersion: external-secrets.io/v1
 kind: SecretStore
@@ -64,4 +64,3 @@ spec:
       auth:
         serviceAccount:
           name: eso-litellm-reader
-          namespace: flux-system
