@@ -185,13 +185,16 @@ data:
       # 4. wait for the target Secret to carry the new value (ESO+PushSecret round-trip)
       synced=""
       i=0
-      # 15 min: the PushSecret may only re-push on its 10m refreshInterval
-      # (the triggeredAt annotation is best-effort) — the window must cover
-      # the BWS round-trip before the ES pull can see the new value
-      while [ $i -lt 180 ]; do
+      # 20 min window. The chain is: PushSecret (1m refresh) → BWS →
+      # ExternalSecret pull. The initial ES annotation fired BEFORE the BWS
+      # push landed — re-trigger the pull every ~30s until the target
+      # matches, so the ES 30m refresh never gates the cutover
+      while [ $i -lt 240 ]; do
         cur=$(kubectl -n home get secret "$tsec" -o jsonpath="{.data.$tkey}" 2>/dev/null \
           | base64 -d | fp)
         if [ "$cur" = "$newfp" ]; then synced=yes; break; fi
+        [ $((i % 6)) -eq 0 ] && kubectl -n home annotate externalsecret "$es" \
+          reconcile.external-secrets.io/triggeredAt="$(date +%s)" --overwrite >/dev/null 2>&1 || true
         sleep 5; i=$((i+1))
       done
       if [ "$synced" != yes ]; then
@@ -207,7 +210,10 @@ data:
       #    t_sync still holds the old key; Reloader restarts on change)
       cut=""
       i=0
-      while [ $i -lt 90 ]; do
+      # 20 min: Reloader normally fires within ~1 min of the secret change;
+      # the margin covers slow rollouts (observed 2026-12-02: pod restart
+      # landed ~1 min after this gate gave up — wide windows, self-heal next)
+      while [ $i -lt 240 ]; do
         started=$(kubectl -n home get pods -l "$label" -o jsonpath='{.items[0].status.startTime}')
         if [ -n "$started" ] && [ "$(epoch "$started")" -ge "$t_sync" ]; then cut=yes; break; fi
         sleep 5; i=$((i+1))
