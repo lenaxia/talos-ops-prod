@@ -6,6 +6,30 @@ litellm issues (`sk-…`). The **provider keys behind litellm** (OpenAI, ZAI,
 Google, Slack, Firefly…) rotate at their providers and live in BWS — see
 `docs/secret-rotation-runbook.md`; not covered here.
 
+## Tooling (use this first)
+
+`scripts/rotate-litellm-key.sh` automates everything below: inventory,
+metadata-copying dual-key rotation (temp alias + rename-back), sops/k8s
+delivery, auth-check, and old-key retirement. Catalog wiring:
+
+```bash
+scripts/rotate-litellm-key.sh list                 # named keys + expiry/budget/spend
+scripts/rotate-litellm-key.sh show mamahuhu        # full metadata (hash masked)
+scripts/rotate-secret.sh litellm-key-mamahuhu      # catalog-driven: generate + deliver to sops
+scripts/rotate-litellm-key.sh test sops:kubernetes/apps/home/mamahuhu/app/secret.sops.yaml:litellm-api-key
+scripts/rotate-litellm-key.sh rotate mamahuhu --days 30 --test   # ad-hoc, prints the key once
+scripts/rotate-litellm-key.sh delete mamahuhu      # finish: retire old, rename new back
+```
+
+Catalog identifiers with repo delivery targets: `litellm-key-mamahuhu`,
+`litellm-key-librechat`, `litellm-key-open-webui`. Keys consumed outside
+this repo (`llmsafespaces-org`, `LLMSafeSpaces K8s MCP`, `Terraform`,
+`Home Assistant`, github CI keys…) rotate with `--deliver print` or
+`--deliver k8s:<ns>/<secret>:<field>`.
+
+The manual curl/psql flow below is the reference/fallback — the tool
+implements it, including the alias uniqueness trap (§ gotchas).
+
 ## Key classes and storage
 
 | class | stored where | plaintext recoverable? |
@@ -116,3 +140,14 @@ via § standard rotation.
   first post-restart key test is the real test.
 - Virtual keys can be generated short (`sk-` + 22 chars) — length is not a
   validity signal; the completion test is.
+- **`key_alias` must be unique across all keys** — `/key/generate` 400s with
+  `Unique key aliases across all keys are required` while the old key still
+  holds the alias. The zero-downtime flow therefore generates under a
+  `<alias>-rotating` temp alias, then renames back with
+  `POST /key/update {"key": <stored-hash>, "key_alias": <alias>}` after the
+  old key is retired. `rotate-litellm-key.sh` does this automatically.
+- `duration` is a **string** (`"30d"`, `"1h"`) — an integer seconds value
+  fails validation.
+- `/key/delete` and `/key/update` both accept the **stored hash** as the key
+  identifier — this is how you retire a lost key (its `sk-` value is gone,
+  the hash is not).

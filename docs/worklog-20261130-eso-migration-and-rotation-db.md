@@ -364,3 +364,40 @@ node-red-if-dead).
 
 **Operator note:** relay SES credential still pending (email alert delivery
 test-verified to the relay; real delivery starts with set-relay-upstream.sh).
+
+## 2026-12-02: litellm key rotation tooling (plan: rotation DB gap)
+
+The LiteLLM OSS UI cannot rotate virtual keys, and manual rotation burned a
+day on 2026-12-01 (hash-instead-of-key incident). Built
+`scripts/rotate-litellm-key.sh` (list/show/rotate/delete/test) + catalog wiring.
+
+- **list/show** — read-only inventory from `LiteLLM_VerificationToken`
+  (row_to_json via the CNPG primary pod, `role=primary` label); named keys =
+  rows with a `key_alias`; `--expired` filter. Found ~200 keys, ~40 named,
+  and exposed that ALL github CI keys + several service keys expired
+  2026-11-27 (gh-talos-ops-prod, k8sGPT, paperless, mealie, Home Assistant,
+  changedetection.io, serena-vscode, roocode…) — needs a sweep + re-issue.
+- **rotate** — metadata-copying dual-key flow via the proxy API: temp alias
+  `<alias>-rotating` (litellm enforces unique key_alias — discovered live),
+  `/key/generate` with `duration` as string, deliver to `print` / sops file
+  (re-encrypt in place, Flux applies, Reloader restarts) / live k8s secret
+  (non-Flux consumers, e.g. llmsafespaces), optional free auth-check
+  (`/v1/models`) + 1-token completion, then `/key/delete` of the old stored
+  hash + `/key/update` rename-back. Old key stays valid until cutover unless
+  `--delete-old`.
+- **delete** — retires by name/alias/hash-prefix; finishes pending
+  rotations (renames `<alias>-rotating` back).
+- **test** — auth-checks a key at its storage location (sops or k8s secret)
+  without printing it; verified mamahuhu / librechat / open-webui keys live.
+- Catalog: `litellm-key-{mamahuhu,librechat,open-webui}` (handler `litellm`,
+  sops deliver targets, dual-key default — no auto delete-old since the sops
+  file needs commit+push before the consumer switches). rotate-secret.sh
+  audit extended: litellm deliver files must exist; authelia client audit
+  re-pointed at the live `authelia-oidc-clients` secret (inline helm-release
+  grep went stale at the BWS valuesFrom cutover — was silently reporting
+  every oidc entry as drift).
+- Runbook: tooling section added; gotchas extended (alias uniqueness,
+  duration-as-string, hash accepted by /key/delete and /key/update).
+- Validation: end-to-end scratch-key rotation both paths (immediate
+  delete-old + deferred finisher), rename-back verified in DB, scratch keys
+  cleaned up, `--audit` green.

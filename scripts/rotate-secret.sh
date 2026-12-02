@@ -32,6 +32,12 @@ elif h == "random":
 elif h == "bws":
     cmd = [f"{reldir}/rotate-bws.sh", p["bws-key"], str(p.get("length", 48))]
     if dry: print(f"DRY-RUN: would run: {' '.join(cmd)}"); sys.exit(0)
+elif h == "litellm":
+    cmd = [f"{reldir}/rotate-litellm-key.sh", "rotate", p["key"], "--test"]
+    if p.get("deliver"): cmd += ["--deliver", p["deliver"]]
+    if p.get("days") is not None: cmd += ["--days", str(p["days"])]
+    if p.get("delete-old", False): cmd += ["--delete-old"]
+    if dry: print(f"DRY-RUN: would run: {' '.join(cmd)}"); sys.exit(0)
 elif h == "manual":
     print(f"manual procedure — see docs/secret-rotation-runbook.md ({p.get('ref','')})"); sys.exit(0)
 else:
@@ -47,17 +53,40 @@ catalog, repo = sys.argv[1], sys.argv[2]
 entries = yaml.safe_load(open(catalog))["secrets"]
 oidc = {e["params"]["client-id"] for e in entries.values() if e["handler"] == "oidc"}
 hr = open(f"{repo}/kubernetes/apps/networking/authelia/app/helm-release.yaml").read()
-live = set(re.findall(r"client_id: ([a-z0-9-]+)", hr))
+# OIDC clients moved to the BWS-backed authelia-oidc-clients secret (valuesFrom);
+# the live ESO-synced copy is the source of truth — fall back to the helm-release
+# grep for pre-cutover checkouts
+import subprocess
+live = set()
+try:
+    out = subprocess.run(["kubectl", "-n", "networking", "get", "secret", "authelia-oidc-clients",
+                          "-o", "jsonpath={.data.clients\\.yaml}"], capture_output=True, text=True, timeout=30)
+    if out.returncode == 0 and out.stdout:
+        import base64
+        clients = base64.b64decode(out.stdout).decode()
+        live = set(re.findall(r"client_id: ([a-z0-9-]+)", clients))
+except Exception:
+    pass
+if not live:
+    live = set(re.findall(r"client_id: ([a-z0-9-]+)", hr))
+    if live:
+        print("WARN: authelia-oidc-clients secret unreachable — audited against helm-release (inline clients are stale since the BWS cutover)")
 random_entries = {e["params"]["file"] for e in entries.values() if e["handler"] == "random"}
+litellm_targets = {e["params"]["deliver"][5:].split(":")[0]
+                   for e in entries.values() if e["handler"] == "litellm" and "deliver" in e["params"]
+                   and e["params"]["deliver"].startswith("sops:")}
 bad = []
 for cid in sorted(live - oidc): bad.append(f"  authelia client '{cid}' has NO catalog entry")
 for cid in sorted(oidc - live): bad.append(f"  catalog entry oidc-{cid} matches no authelia client")
 for f in sorted(random_entries):
     try: open(f"{repo}/{f}").close()
     except FileNotFoundError: bad.append(f"  random entry file missing: {f}")
+for f in sorted(litellm_targets):
+    try: open(f"{repo}/{f}").close()
+    except FileNotFoundError: bad.append(f"  litellm entry deliver file missing: {f}")
 if bad:
     print("DRIFT (fix scripts/rotation-catalog.yaml):"); print("\n".join(bad)); sys.exit(1)
-print(f"catalog in sync: {len(oidc)} oidc entries match authelia clients; {len(random_entries)} random entries resolve")
+print(f"catalog in sync: {len(oidc)} oidc entries match authelia clients; {len(random_entries)} random entries resolve; {len(litellm_targets)} litellm targets resolve")
 EOF2
 }
 

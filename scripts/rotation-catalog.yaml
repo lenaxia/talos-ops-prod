@@ -11,6 +11,9 @@
 #   bws     -> scripts/rotate-bws.sh (one-sided ESO/BWS secret: new random
 #              value pushed to Bitwarden Secrets Manager; ESO syncs it,
 #              Reloader restarts consumers)
+#   litellm -> scripts/rotate-litellm-key.sh (virtual key replacement via
+#              the litellm proxy admin API — dual-key, temp alias, rename
+#              back; see docs/litellm-key-rotation-runbook.md)
 #   manual  -> documented procedure in docs/secret-rotation-runbook.md
 secrets:
   # --- Authelia OIDC clients (generated from the authelia clients list) ---
@@ -32,6 +35,25 @@ secrets:
   oidc-opengist:     {handler: oidc, params: {client-id: opengist, bws-key: oidc-opengist-client-secret}}
   oidc-mealie:       {handler: oidc, params: {client-id: mealie, bws-key: oidc-mealie-client-secret}}
   oidc-llmsafespaces: {handler: oidc, params: {client-id: llmsafespaces, vars-prefix: LLMSPACES}}
+
+  # --- LiteLLM virtual keys (key_alias in the LiteLLM_VerificationToken
+  # table; sops deliver targets are Flux-managed — commit+push applies) ---
+  litellm-key-mamahuhu:
+    handler: litellm
+    params: {key: mamahuhu, deliver: "sops:kubernetes/apps/home/mamahuhu/app/secret.sops.yaml:litellm-api-key"}
+    description: LiteLLM virtual key — mamahuhu OCR LLM fallback
+  litellm-key-librechat:
+    handler: litellm
+    params: {key: librechat, deliver: "sops:kubernetes/apps/home/librechat/secret.sops.yaml:THEKAO_AI_API_KEY"}
+    description: LiteLLM virtual key — librechat platform-wide endpoint
+  litellm-key-open-webui:
+    handler: litellm
+    params: {key: open-webui, deliver: "sops:kubernetes/apps/home/localai/open-webui/secret.sops.yaml:OPENAI_API_KEY"}
+    description: LiteLLM virtual key — open-webui chat backend
+  # virtual keys delivered outside this repo (rotate with --deliver print):
+  #   litellm-key-llmsafespaces-org  (llmsafespaces, k8s:llmsafespaces/…)
+  #   litellm-key-k8s-mcp            (LLMSafeSpaces K8s MCP)
+  #   litellm-key-terraform          (Terraform, spend-attributed)
 
   # --- One-sided ESO/BWS-managed secrets (bws handler) ---
   # Source of truth is Bitwarden Secrets Manager; ESO syncs the in-cluster
