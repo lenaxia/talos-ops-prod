@@ -35,7 +35,12 @@ spec:
         node-role.kubernetes.io/worker: "true"
       containers:
         - name: app
-          image: quay.io/spotahome/redis-operator:v1.3.0
+          # v1.2.4 = last release with a published quay image. The 3.3.0
+          # chart's appVersion 1.3.0 / image tag v1.3.0 was never published
+          # (repo went dormant Aug 2023). CRD schema is byte-identical
+          # between v1.2.4 and master, so this pairs exactly with the
+          # vendored crd.yaml.
+          image: quay.io/spotahome/redis-operator:v1.2.4
           imagePullPolicy: IfNotPresent
           ports:
             - name: metrics
