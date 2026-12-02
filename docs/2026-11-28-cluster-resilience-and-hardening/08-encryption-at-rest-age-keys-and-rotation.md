@@ -1,6 +1,18 @@
 # Plan 08 — Encryption at rest, age-key storage, and rotation operations
 
-**Status 2026-11-30 (verified live):** secretbox etcd Secret encryption is ACTIVE (live encryption-provider-config on the apiserver). The earlier gap claim was stale. Remaining: node-disk (LUKS) encryption, the one-time all-secrets rewrite, and the key-rotation runbook.
+**Status 2026-12-02:** secretbox etcd Secret encryption ACTIVE and now FULLY
+APPLIED: the one-time all-Secrets rewrite was executed the same session the
+quorum gate lifted (1037 secrets roundtripped through the API; the only holdout,
+mariadb-operator-connection, is continuously rewritten by its operator), followed
+by a defrag on all three members (662 MB → 200 MB, 100% in use) purging the old
+bytes. Verified by scanning a fresh post-defrag etcd snapshot: 1101 secretbox
+envelopes for 1037 live secrets, zero plaintext secret values — the only
+"Opaque"/"kubernetes.io/tls" byte hits in the DB are CRD schema strings (13/5
+CRDs match). Node-disk LUKS remains the recorded-decision deferral
+(wipe-on-decommission) below. The key-rotation runbook exists
+(docs/rotation-tool-runbook.md + docs/secret-rotation-runbook.md + the
+catalog-driven tooling). The 2026-11-30 note that the gap claim was stale also
+holds: secretbox was active before this plan set was written.
 
 **Goal:** make credential/age-key storage and rotation operationally practical while protecting etcd, node disks, and backups.
 

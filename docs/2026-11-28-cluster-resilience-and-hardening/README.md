@@ -13,7 +13,7 @@ detail. Summary:
 | 05 scoped SOPS + ESO | complete; offline escrow copy pending physical session |
 | 06 network/PSA/backups | complete; promote-to-enforce backlog |
 | 07 SMTP relay | complete (smtprelay + SES; deviations recorded in-plan) |
-| 08 encryption at rest | etcd secretbox live; node-disk LUKS blocked on physical access |
+| 08 encryption at rest | complete (secretbox + rewrite + defrag verified); LUKS = recorded deferral |
 | 09 quorum restore | complete (2026-12-02: cp-01 rejoined + defrag done; gate lifted) |
 | 10 workstation boundary | live runbook; age keys off-disk; SSH inventory pending |
 **Companion context:** incident and rotation worklogs (kept private; not in this repository)
