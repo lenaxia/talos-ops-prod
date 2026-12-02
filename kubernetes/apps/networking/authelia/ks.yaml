@@ -11,7 +11,7 @@ spec:
   dependsOn:
     - name: cluster-flux-system-external-secrets-config
     - name: cluster-databases-postgres-clusters
-    - name: cluster-databases-redis
+    - name: cluster-networking-authelia-redis
   path: ./kubernetes/apps/networking/authelia/app
   prune: true
   sourceRef:
