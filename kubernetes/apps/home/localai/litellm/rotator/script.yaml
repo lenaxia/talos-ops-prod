@@ -94,7 +94,7 @@ data:
     fp() { sha256sum | cut -c1-12; }
     epoch() { # epoch <rfc3339> — k8s/postgres timestamp flavors to unix
       ts="${1%%.*}"
-      case "$ts" in *Z) ;; *) ts="$tsZ";; esac
+      case "$ts" in *Z) ;; *) ts="${ts}Z";; esac
       printf '%s' "$ts" | jq -rR 'fromdateiso8601'
     }
     state_get() {
