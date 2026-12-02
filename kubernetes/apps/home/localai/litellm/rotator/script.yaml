@@ -97,7 +97,9 @@ data:
       kubectl -n "$STATE_NS" get configmap "$STATE_CM" \
         -o jsonpath="{.data.$1}" 2>/dev/null || true
     }
-    state_put() { # state_put <key> <value>
+    state_put() { # state_put <key> <value> — bootstraps the CM on first write
+      kubectl -n "$STATE_NS" get configmap "$STATE_CM" >/dev/null 2>&1 \
+        || kubectl -n "$STATE_NS" create configmap "$STATE_CM" >/dev/null
       kubectl -n "$STATE_NS" get configmap "$STATE_CM" -o json 2>/dev/null \
         | jq --arg k "$1" --arg v "$2" \
              '.data[$k] = $v | .metadata |= {name: .name, namespace: .namespace, labels: .labels}' \
