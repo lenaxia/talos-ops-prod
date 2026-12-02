@@ -1,0 +1,38 @@
+---
+apiVersion: redis.redis.opstreelabs.in/v1beta2
+kind: RedisSentinel
+metadata:
+  name: authelia-sentinel
+  namespace: networking
+  annotations:
+    kubernetes.io/change-notice: >-
+      Sentinel fleet for the authelia-redis replication set (3 pods, quorum
+      2). Authelia is sentinel-native: session.redis.host points at this
+      service with masterGroupName "mymaster". 10s detection / 30s failover
+      budget keeps the auth blip well under the old single-replica restart
+      cost.
+spec:
+  clusterSize: 3
+  podSecurityContext:
+    runAsUser: 1000
+    fsGroup: 1000
+  redisSentinelConfig:
+    redisReplicationName: authelia-redis
+    redisReplicationPassword:
+      secretKeyRef:
+        name: authelia-redis-auth
+        key: password
+    masterGroupName: mymaster
+    quorum: 2
+    downAfterMilliseconds: 10000
+    failoverTimeout: 30000
+  kubernetesConfig:
+    image: quay.io/opstree/redis-sentinel:v7.4.11
+    imagePullPolicy: IfNotPresent
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        cpu: 100m
+        memory: 64Mi
