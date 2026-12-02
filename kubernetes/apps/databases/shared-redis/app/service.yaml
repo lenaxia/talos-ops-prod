@@ -1,0 +1,28 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-primary
+  namespace: databases
+  labels:
+    app.kubernetes.io/name: shared-redis
+    app.kubernetes.io/instance: shared-redis
+  annotations:
+    kubernetes.io/change-notice: >-
+      Preserved DNS name from the single-node app-template redis era —
+      immich/dawarich/outline configs (several in sops secrets not editable
+      without the scoped age keys) all resolve redis-primary, so the name
+      survives as an election-following selector service on the ot-container
+      replication set. The operator relabels redis-role on promotion, so the
+      service tracks the sentinel-elected master across failovers — the exact
+      property missing in the 2026-07 teardown (PR #1962).
+spec:
+  type: ClusterIP
+  selector:
+    app: shared-redis
+    redis-role: master
+    redis_setup_type: replication
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: 6379
