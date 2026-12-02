@@ -13,7 +13,13 @@ voting member (6ca942511e3a6ccc). Live state: three members (cp-00, cp-01,
 cp-02), raft index/applied in sync, no alarms, all control-plane static pods
 running, node Ready and schedulable. Post-restore step 1 EXECUTED same session:
 etcd defrag on all three members, leader forfeited first (662 MB → 207 MB each,
-100% in use) — the 1372 §5 plaintext-Secret-byte purge is done. **The HARD GATE
+100% in use) — the 1372 §5 plaintext-Secret-byte purge is done. FOLLOW-UP FINDING (2026-12-01, rbac session): cp-00's etcd peer logs carry
+periodic "cluster ID mismatch" warnings from a STRAY etcd instance (member
+7b7739c522a256a5, foreign cluster d07cc8395f9feb0d) probing the peer port —
+etcd rejects it safely, but something on the mgmt network still runs a stale
+etcd expecting the pre-cutover cluster (old cp-01 disk? VM?). Hunt and wipe.
+talosctl notes: `etcd member list` does not exist on this client build (use
+`etcd members`); etcd status/alarms need node IPs, not hostnames. **The HARD GATE
 below is LIFTED** — node-roll work, the plan 08 secretbox rollout + rewrite, and
 the plan 05 Phase 4 offline escrow are unblocked.**Prerequisite:** physical access to the cluster site
 **Gates:** Phase 8 (secretbox rollout, secret rewrite, etcd defrag) and all node-roll work
