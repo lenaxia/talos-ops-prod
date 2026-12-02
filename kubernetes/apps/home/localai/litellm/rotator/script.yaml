@@ -247,18 +247,29 @@ data:
           "psql '$dburl' -tA -c \"SELECT value FROM config WHERE key='openai.api_keys'\"" 2>/dev/null)
         idx=$(printf '%s' "$base_urls" | jq -r 'to_entries | map(select(.value | test("thekao")))[0].key')
         if [ -n "$idx" ] && [ "$idx" != "null" ]; then
-          newkeys=$(printf '%s' "$keys" | jq -c --argjson i "$idx" --rawfile v /tmp/newkey '.[$i] = $v')
+          # stage the value FIRST (2026-12-02 bug: jq --rawfile ran before
+          # the file existed — hook silently failed, old key got retired,
+          # app left latently broken)
           printf '%s' "$newkey" > /tmp/newkey
+          newkeys=$(printf '%s' "$keys" | jq -c --argjson i "$idx" --rawfile v /tmp/newkey '.[$i] = $v') \
+            || { echo "FAIL: openwebui hook jq"; FAILURES=$((FAILURES+1)); rm -f /tmp/newkey; return 0; }
+          [ -n "$newkeys" ] && [ "$(printf '%s' "$newkeys" | jq -r 'type')" = "array" ] \
+            || { echo "FAIL: openwebui hook produced bad JSON"; FAILURES=$((FAILURES+1)); rm -f /tmp/newkey; return 0; }
           printf "UPDATE config SET value='%s' WHERE key='openai.api_keys';\n" "$newkeys" \
             | kubectl exec -i -n databases "$(pgpod)" -c postgres -- sh -c "psql '$dburl'" >/dev/null \
-            || { echo "FAIL: openwebui config DB update"; FAILURES=$((FAILURES+1)); return 0; }
+            || { echo "FAIL: openwebui config DB update"; FAILURES=$((FAILURES+1)); rm -f /tmp/newkey; return 0; }
+          # read-back: the stored entry must actually contain the new value
+          stored=$(kubectl exec -n databases "$(pgpod)" -c postgres -- sh -c \
+            "psql '$dburl' -tA -c \"SELECT value FROM config WHERE key='openai.api_keys'\"" 2>/dev/null)
+          printf '%s' "$stored" | jq -e --rawfile v /tmp/newkey 'index($v) != null' >/dev/null \
+            || { echo "FAIL: openwebui config DB read-back mismatch"; FAILURES=$((FAILURES+1)); rm -f /tmp/newkey; return 0; }
           rm -f /tmp/newkey
           kubectl -n home rollout restart deploy/openwebui >/dev/null
           kubectl -n home rollout status deploy/openwebui --timeout=180s >/dev/null \
             || { echo "FAIL: openwebui post-hook rollout"; FAILURES=$((FAILURES+1)); return 0; }
           echo "openwebui config DB updated + app restarted (app-level cutover)"
         fi
-        unset dburl base_urls keys newkeys
+        unset dburl base_urls keys newkeys stored
       fi
 
       # 7. retire old, rename new, re-attribute history, sync counter
