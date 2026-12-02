@@ -227,6 +227,41 @@ vault-pass: ansible/.vault-pass (0600, gitignored) — ESCROW in Bitwarden.
 Cluster-side changes committed: svc-lb.yaml, cert IP SAN, replicator password
 rotation (ldappasswd, value in ansible vault only).
 
+## Same-day: authelia ESO block attempt — valuesFrom FAILED, reverted, OIDC restored
+
+The 16-client OIDC block was moved to BWS (authelia-oidc-clients, JSON array
+with all ${} substitutions resolved) and consumed via helm valuesFrom +
+targetPath — **and it broke OIDC twice**:
+
+1. valuesFrom + targetPath with a JSON-array value: the strvals parser
+   mis-handled it (escaped-quote fragments) — the rendered config had clients: []
+2. valuesFrom without targetPath, secret content wrapped as
+   configMap.identity_providers.oidc.clients (flux deep-merges the parsed
+   document at root): the helm upgrade "succeeded" but rendered clients EMPTY
+   again — authelia crashed ("clients must have one or more configured"),
+   upgrade timed out, rolled back to v138
+
+**Impact window:** OIDC SSO broken during the two failed attempts (~25 min);
+first-factor auth unaffected. **Reverted to the inline clients block
+(61985b6c + dedup fix); v140 green; outline OIDC restored.** Two real logins
+(user + mike) accepted on the in-cluster directory during the same window.
+
+**Why the merge produced empty clients — unresolved.** Local repro needed:
+helm template the authelia chart with values + a values-file merge and inspect.
+Hypotheses: (a) the authelia chart SPLITS the oidc section into its secret
+generator (clients may render into the authelia Secret, not the configmap —
+explains why configmap parses found no client_id while authelia still saw
+clients), and valuesFrom merging into values.configMap may be the wrong tree;
+(b) flux valuesFrom+targetPath list handling needs single-line JSON WITH
+unesaped quotes via --value-stdin semantics (first attempt double-encoded).
+
+**State:** BWS key authelia-oidc-clients retained (content: resolved 16-client
+JSON — reusable). ExternalSecret removed from kustomization. The remaining
+work for the authelia ESO block: offline repro (helm template), then either
+the correct valuesFrom incantation or the postRenderers patch approach
+(postRenderers already proven on this chart for the smtp-ca fix). authelia's
+14 file-keyed sops secrets stay sops (tier-0 file config) regardless.
+
 ## Post-soak verification (due ~2026-12-01)
 
 - [ ] cloudflare-ddns next hourly run: HTTP 200 from Cloudflare API
