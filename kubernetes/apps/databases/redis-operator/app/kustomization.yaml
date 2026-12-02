@@ -3,6 +3,9 @@ kind: Kustomization
 metadata:
   namespace: databases
 resources:
+  # transitional: spotahome operator stays until the ot-container-kit
+  # cutover completes, then these three files are removed
   - crd.yaml
   - rbac.yaml
   - deployment.yaml
+  - helm-release.yaml

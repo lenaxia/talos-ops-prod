@@ -1,0 +1,38 @@
+---
+apiVersion: redis.redis.opstreelabs.in/v1beta2
+kind: RedisReplication
+metadata:
+  name: authelia-redis
+  namespace: networking
+  annotations:
+    kubernetes.io/change-notice: >-
+      Dedicated session store for authelia, ot-container-kit redis-operator
+      migration (2026-12-02). Stateless by decision (storage omitted →
+      emptyDir, no RDB): a full-cluster restart costs a one-time re-login,
+      accepted. Replaces the spotahome RedisFailover (archived upstream);
+      same sentinel-autonomous failover model, actively maintained operator.
+      Auth secret reused: authelia-redis-auth (password match verified by
+      hash against authelia's live secret at cutover).
+spec:
+  clusterSize: 3
+  podSecurityContext:
+    runAsUser: 1000
+    fsGroup: 1000
+  kubernetesConfig:
+    image: quay.io/opstree/redis:v7.4.11
+    imagePullPolicy: IfNotPresent
+    redisSecret:
+      name: authelia-redis-auth
+      key: password
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
+  redisConfig:
+    # graceful degradation under pressure instead of write errors on the
+    # auth path; TTL'd session keys keep memory well below this
+    maxMemoryPercentOfLimit: 50
+  # storage intentionally omitted → emptyDir (stateless by decision)
