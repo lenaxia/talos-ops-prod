@@ -34,6 +34,10 @@
 #   --deliver bws:<bws-key>
 #                       push to Bitwarden Secrets Manager; ESO syncs the
 #                       in-cluster Secret, Reloader restarts consumers
+#   --deliver appfile:<ns>/<pod>/<container>/<file>
+#                       app-owned file consumer (Home Assistant class):
+#                       replaces the value fingerprint-matched to the old
+#                       key, then restart the workload yourself
 #   --test              auth-check the new key via /v1/models (free)
 #   --full-test MODEL   also run a 1-token completion through MODEL
 #   --delete-old        retire the old key immediately; default leaves it
@@ -327,6 +331,30 @@ deliver_bws() { # deliver_bws <bws-key> <value> — one-sided push; ESO syncs
   echo "  then Reloader restarts the consumer; finish with: $0 delete <key-alias>"
 }
 
+deliver_appfile() { # deliver_appfile <ns>/<pod>/<container>/<file> <old-hash> <new-value>
+  # app-file consumers (Home Assistant class): the key lives inside an
+  # app-owned file (UI-configured), not a k8s Secret. Replace the value
+  # matching the old key's hash, restart via rollout, verify.
+  local spec="$1" old_hash="$2" value="$3" ns pod container file k
+  ns="${spec%%/*}"; spec="${spec#*/}"; pod="${spec%%/*}"; spec="${spec#*/}"
+  container="${spec%%/*}"; file="${spec#*/}"
+  # find the old value in the file by fingerprint (hash-only matching)
+  local old="" K
+  for K in $(kubectl -n "$ns" exec "$pod" -c "$container" -- sh -c "grep -oE 'sk-[A-Za-z0-9_-]+' '$file'" 2>/dev/null); do
+    if [ "$(printf '%s' "$K" | sha256sum | cut -c1-64)" = "$old_hash" ]; then old="$K"; break; fi
+  done
+  [ -n "$old" ] || die "old key value not found in $ns/$pod:$file (hash $old_hash)"
+  # replace via stdin — values never appear in exec argv
+  { printf '%s\n' "$old"; printf '%s\n' "$value"; } |
+    kubectl exec -i -n "$ns" "$pod" -c "$container" -- sh -c \
+      'read OLD; read NEW; sed -i "s/$OLD/$NEW/" "'"$file"'"' >/dev/null 2>&1 \
+      || die "sed failed in $ns/$pod:$file"
+  local fp; fp=$(printf '%s' "$value" | sha256sum | cut -c1-12)
+  echo "delivered to appfile:$ns/$pod:$file (replaced fp-matched key; new fp=$fp)"
+  echo "NEXT: kubectl -n $ns rollout restart <workload> and verify the app works;"
+  echo "      then finish with: $0 delete <key-alias>"
+}
+
 print_key_once() { # print_key_once <value> <key-id>
   echo "────────────────────────────────────────────────────────────────"
   echo " NEW LITELLM KEY (shown ONCE — not stored anywhere by this tool)"
@@ -425,6 +453,9 @@ cmd_rotate() {
       deliver_sops "${dspec%%:*}" "${dspec##*:}" "$newkey" ;;
     k8s:*)  local spec="${deliver#k8s:}"; deliver_k8s "${spec%%:*}" "${spec##*:}" "$newkey" ;;
     bws:*)  deliver_bws "${deliver#bws:}" "$newkey" ;;
+    appfile:*)
+      local aspec="${deliver#appfile:}"
+      deliver_appfile "$aspec" "$old_hash" "$newkey" ;;
     *) die "unknown --deliver target '$deliver'" ;;
   esac
 
