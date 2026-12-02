@@ -18,7 +18,7 @@ spec:
   healthChecks:
     - apiVersion: apps/v1
       kind: StatefulSet
-      name: rfr-authelia-redis
+      name: authelia-redis
       namespace: networking
   interval: 30m
   retryInterval: 1m

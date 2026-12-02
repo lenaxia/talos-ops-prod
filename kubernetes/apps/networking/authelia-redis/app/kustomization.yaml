@@ -3,9 +3,6 @@ kind: Kustomization
 metadata:
   namespace: networking
 resources:
-  # transitional: spotahome RedisFailover stays until the ot-container-kit
-  # cutover completes, then redisfailover.yaml is removed
-  - redisfailover.yaml
   - redis-replication.yaml
   - redis-sentinel.yaml
   - secret.sops.yaml
