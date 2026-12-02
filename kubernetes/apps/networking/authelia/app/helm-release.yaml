@@ -81,6 +81,17 @@ spec:
                           # outbound TLS (Duo etc.) — the vaultwarden lesson.
                           - name: SSL_CERT_DIR
                             value: /smtp-ca:/etc/ssl/certs
+                          # session.redis.high_availability: chart 0.11.6 renders
+                          # the redis config selectively and drops unknown keys
+                          # (verified: rendered configuration.yaml has no
+                          # high_availability), so the sentinel master name rides
+                          # in via authelia's env config mapping instead —
+                          # host/port in the rendered config point at the
+                          # rfs-authelia-redis sentinel service. Spotahome
+                          # sentinels run without requirepass (auth.secretPath
+                          # only guards redis), so no sentinel password needed.
+                          - name: AUTHELIA_SESSION_REDIS_HIGH_AVAILABILITY_SENTINEL_NAME
+                            value: mymaster
                     topologySpreadConstraints:
                       - maxSkew: 1
                         topologyKey: kubernetes.io/hostname
