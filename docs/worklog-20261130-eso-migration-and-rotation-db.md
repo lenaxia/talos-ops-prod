@@ -246,14 +246,17 @@ first-factor auth unaffected. **Reverted to the inline clients block
 (61985b6c + dedup fix); v140 green; outline OIDC restored.** Two real logins
 (user + mike) accepted on the in-cluster directory during the same window.
 
-**Why the merge produced empty clients — unresolved.** Local repro needed:
-helm template the authelia chart with values + a values-file merge and inspect.
-Hypotheses: (a) the authelia chart SPLITS the oidc section into its secret
-generator (clients may render into the authelia Secret, not the configmap —
-explains why configmap parses found no client_id while authelia still saw
-clients), and valuesFrom merging into values.configMap may be the wrong tree;
-(b) flux valuesFrom+targetPath list handling needs single-line JSON WITH
-unesaped quotes via --value-stdin semantics (first attempt double-encoded).
+**ROOT CAUSE FOUND AND FIXED (same day, retry GREEN):** flux precedence —
+`spec.values` overrides `valuesFrom`. The helm-release carried the placeholder
+`clients: []` in spec.values, which clobbered the valuesFrom-merged list on
+every upgrade (both failures were this, at different stages). Fix: remove the
+placeholder from spec.values entirely; valuesFrom WITHOUT targetPath, secret
+content = a full values fragment nested as
+configMap.identity_providers.oidc.clients (flux deep-merges at root).
+Retry is GREEN: rendered config carries all 16 clients + argon2id hashes,
+authelia pods stable, ES SecretSynced. Note: the rendered config contains
+authelia's own go-template jwks syntax ({{ secret ... }}) — expected, do not
+yaml-parse it for validation; grep client_id counts instead.
 
 **State:** BWS key authelia-oidc-clients retained (content: resolved 16-client
 JSON — reusable). ExternalSecret removed from kustomization. The remaining
