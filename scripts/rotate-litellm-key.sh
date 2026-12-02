@@ -403,8 +403,8 @@ cmd_rotate() {
   else
     echo "old key still VALID (dual-key window), new key carries alias '$NEW_ALIAS' until cutover."
     echo "finish with:  $0 delete ${old_alias}"
-    echo "  (retires the old key, carries window spend, re-attributes its full usage"
-    echo "   history onto the new key, and renames the new one back)"
+    echo "  (retires the old key, re-attributes its full usage history onto"
+    echo "   the new key, syncs the counter, and renames the new one back)"
   fi
 }
 

@@ -436,3 +436,33 @@ across old/new token hashes. Verified where the data lives, then built it:
 - Validated end-to-end with real completions (glm-5.3-flash, 2.45e-06
   spend): late-flushed straggler caught by `sync`, counter matched logs sum,
   tombstone lineage confirmed, scratch keys + test log rows cleaned up.
+
+## 2026-12-02 (late): validation to 100% + first production rotation
+
+Closed every untested path with live tests; two latent bugs found and fixed
+(both in paths that had never executed):
+
+- **`--deliver sops:` bug** (caught by the real rotation): the spec string
+  was passed whole to deliver_sops (invalid `${var#sops:%%:*}` expansion) —
+  same bug class as the earlier `test sops:` one. Fixed. Also scoped sops
+  delivery to `stringData` parents only (a `data:`/base64 parent would
+  silently store the raw value — unsupported, errors clearly now).
+- **`delete <hash-prefix>` bug**: cmd_delete short-circuited with its own
+  name/alias lookup before the prefix resolver could run. Refactored to a
+  shared `lookup_key` (name/alias/prefix + ambiguity handling).
+- Validated: k8s delivery round-trip (hyphenated field, temp ns),
+  `--full-test` completion path, multi-hop `sync` chain (2 chained
+  rotations), hash-prefix delete, bulk reattribution (2000 synthetic log
+  rows moved atomically, 0 strays).
+- **Production rotation of `litellm-key-mamahuhu`** via the catalog:
+  generate → sops delivery (one-field ciphertext diff) → commit 5755d015a
+  → Flux reconcile (gitrepo `home-kubernetes` — note force-flux-sync.sh
+  assumes a `flux-system` repo name and fails here) → in-cluster secret
+  fp-matched → rollout restart (mamahuhu has NO Reloader annotation —
+  manual restart required, worth adding) → pod healthy on new key →
+  finisher retired the old key, **re-attributed 79 real SpendLogs rows**,
+  counter synced to logs total 0.40613 (exact pre-rotation continuity),
+  alias/never-expiry/rotated_from lineage intact → `sync` clean.
+  Dual-key window worked exactly as designed: the two failed delivery
+  attempts before the bugfixs orphaned only `-rotating` keys (deleted,
+  tombstoned) with zero consumer impact.
