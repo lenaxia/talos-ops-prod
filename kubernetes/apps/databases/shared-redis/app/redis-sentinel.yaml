@@ -1,0 +1,38 @@
+---
+apiVersion: redis.redis.opstreelabs.in/v1beta2
+kind: RedisSentinel
+metadata:
+  name: shared-redis-sentinel
+  namespace: databases
+  annotations:
+    kubernetes.io/change-notice: >-
+      Sentinel fleet for shared-redis (3 pods, quorum 2). Failover is
+      sentinel-autonomous — the operator is not on the runtime critical
+      path. Non-sentinel consumers reach the elected master through the
+      redis-primary selector service (redis-role=master), which the
+      operator relabels on promotion.
+spec:
+  clusterSize: 3
+  podSecurityContext:
+    runAsUser: 1000
+    fsGroup: 1000
+  redisSentinelConfig:
+    redisReplicationName: shared-redis
+    redisReplicationPassword:
+      secretKeyRef:
+        name: redis-secret
+        key: password
+    masterGroupName: mymaster
+    quorum: "2"
+    downAfterMilliseconds: "10000"
+    failoverTimeout: "30000"
+  kubernetesConfig:
+    image: quay.io/opstree/redis-sentinel:v7.4.11
+    imagePullPolicy: IfNotPresent
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        cpu: 100m
+        memory: 64Mi
