@@ -166,19 +166,22 @@ reattribute_spend_logs() {
 
 sql_quote() { printf '%s' "$1" | sed "s/'/''/g"; }
 
-# resolve_key <name-or-prefix> — sets KEY_JSON (single row)
-resolve_key() {
+# lookup_key <name-or-prefix> — sets KEY_JSON (single row); returns 1 when
+# not found (dies on ambiguity). resolve_key = lookup_key + die.
+lookup_key() {
   local q="$1" n
-  n=$(db_rows "key_name = '$(sql_quote "$q")' OR key_alias = '$(sql_quote "$q")'" | wc -l)
-  if [ "$n" -eq 1 ]; then
-    KEY_JSON=$(db_rows "key_name = '$(sql_quote "$q")' OR key_alias = '$(sql_quote "$q")'")
-    return
-  fi
+  KEY_JSON=$(db_rows "key_name = '$(sql_quote "$q")' OR key_alias = '$(sql_quote "$q")'")
+  n=$(printf '%s\n' "${KEY_JSON:-}" | grep -c .)
   [ "$n" -gt 1 ] && die "'$q' matches $n keys by name/alias — be more specific"
+  if [ "$n" -eq 1 ]; then return 0; fi
   KEY_JSON=$(db_rows "token LIKE '$(sql_quote "$q")%'")
-  [ -n "$KEY_JSON" ] || die "no key matches '$q' (see: list)"
-  local cnt; cnt=$(printf '%s\n' "$KEY_JSON" | grep -c .)
-  [ "$cnt" -eq 1 ] || die "hash prefix '$q' matches $cnt keys — use more characters"
+  n=$(printf '%s\n' "${KEY_JSON:-}" | grep -c .)
+  [ "$n" -gt 1 ] && die "hash prefix '$q' matches $n keys — use more characters"
+  [ "$n" -eq 1 ] || return 1
+}
+
+resolve_key() {
+  lookup_key "$1" || die "no key matches '$1' (see: list)"
 }
 
 mask_token() { printf '%s' "$1" | cut -c1-12; }
@@ -258,12 +261,13 @@ rename_key() {
 deliver_sops() { # deliver_sops <path> <field> <value>
   local file="$REPO/$1" field="$2" value="$3"
   [ -f "$file" ] || die "sops file not found: $1"
-  local parent
-  parent=$(SOPS_AGE_KEY_FILE="$SOPS_KEYFILE" "$SOPS" -d "$file" 2>/dev/null \
-    | yq -r "if .stringData != null then \"stringData\" else \"data\" end")
-  [ -n "$parent" ] || die "cannot decrypt $1 (sops-key apps?)"
+  # sops Secret manifests in this repo encrypt stringData; a data:/base64
+  # parent would need encoded values — unsupported, add such fields manually
+  SOPS_AGE_KEY_FILE="$SOPS_KEYFILE" "$SOPS" -d "$file" 2>/dev/null \
+    | yq -e '.stringData != null' >/dev/null \
+    || die "no stringData map in $1 (data:-encoded files unsupported)"
   SOPS_AGE_KEY_FILE="$SOPS_KEYFILE" "$SOPS" --set \
-    "[\"$parent\"][\"$field\"] \"$value\"" "$file" \
+    "[\"stringData\"][\"$field\"] \"$value\"" "$file" \
     || die "sops --set failed on $1"
   local fp; fp=$(printf '%s' "$value" | sha256sum | cut -c1-12)
   echo "delivered to sops:$1:$field (fp=$fp, len=${#value})"
@@ -375,7 +379,9 @@ cmd_rotate() {
 
   case "$deliver" in
     print) print_key_once "$newkey" "$keyid" ;;
-    sops:*) deliver_sops "${deliver#sops:%%:*}" "${deliver##*:}" "$newkey" ;;
+    sops:*)
+      local dspec="${deliver#sops:}"
+      deliver_sops "${dspec%%:*}" "${dspec##*:}" "$newkey" ;;
     k8s:*)  local spec="${deliver#k8s:}"; deliver_k8s "${spec%%:*}" "${spec##*:}" "$newkey" ;;
     *) die "unknown --deliver target '$deliver'" ;;
   esac
@@ -412,7 +418,7 @@ cmd_delete() {
   # still carries the '<alias>-rotating' temp alias
   local pending
   pending=$(db_rows "key_alias = '$(sql_quote "$key")-rotating'")
-  if ! KEY_JSON=$(db_rows "key_name = '$(sql_quote "$key")' OR key_alias = '$(sql_quote "$key")'") || [ -z "${KEY_JSON:-}" ]; then
+  if ! lookup_key "$key"; then
     if [ -n "$pending" ]; then
       local phash old_hash
       phash=$(printf '%s' "$pending" | jq -r .token)
@@ -426,7 +432,6 @@ cmd_delete() {
     fi
     die "no key matches '$key' (see: list)"
   fi
-  resolve_key "$key"
   local alias hash
   alias=$(printf '%s' "$KEY_JSON" | jq -r '.key_alias // .key_name')
   hash=$(printf '%s' "$KEY_JSON" | jq -r .token)
