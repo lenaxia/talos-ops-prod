@@ -23,6 +23,11 @@ This is a homelab/personal cluster serving:
 
 ---
 
+## LLM Response Language
+
+Respond ONLY in English — including during and after context compaction.
+Compaction summaries must be written in English so the operator can read them.
+
 ## CRITICAL RULES
 
 ### 1. NEVER Commit Unencrypted Secrets
