@@ -9,5 +9,5 @@ kind: Kustomization
 resources:
   - rbac.yaml
   - script.yaml
-  - store.yaml
+  - pushsecret.yaml
   - cronjob.yaml

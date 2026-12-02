@@ -100,6 +100,12 @@ if litellm_bws:
             import json as _json
             have = {x["key"] for x in _json.loads(out.stdout)}
             for k in sorted(litellm_bws - have): bad.append(f"  litellm entry bws deliver missing: {k}")
+            # duplicate guardrail: the PushSecret matches by (key, note,
+            # project) — a note mismatch makes every push CREATE a copy.
+            # >1 secret under a litellm key name = note drift (2026-12-02)
+            from collections import Counter as _c
+            for k, n in _c(x["key"] for x in _json.loads(out.stdout) if x["key"] in litellm_bws).items():
+                if n > 1: bad.append(f"  BWS DUPLICATE under '{k}' ({n}) — note drift, PushSecret will keep forking; align the note with rotator/pushsecret.yaml")
         else:
             print("WARN: bws secret list failed — skipping bws deliver checks")
     else:

@@ -4,9 +4,9 @@
 # scripts/rotate-litellm-key.sh minus the operator:
 #
 #   generate (metadata copy, temp alias)
-#   → handoff Secret (the rotation source of truth; values never in git,
-#     never in argv) → ExternalSecret (local kubernetes store) → target
-#     Secret → Reloader restarts the consumer
+#   → handoff Secret (values never in git, never in argv)
+#   → PushSecret → BWS → ExternalSecret → target Secret
+#   → Reloader restarts the consumer
 #   → CUTOVER PROOF: target Secret fingerprint == new key AND the consumer
 #     pod restarted after the Secret changed (its env holds the new value)
 #   → only then: retire old key, re-attribute SpendLogs, sync the counter,
@@ -174,8 +174,11 @@ data:
       rm -f /tmp/newkey /tmp/newkey.b64
       echo "generated + staged in handoff (fp=$newfp)"
 
-      # 3. trigger the pull (ESO reads the handoff via the local store —
-      #    the triggeredAt annotation forces an immediate sync, seconds)
+      # 3. trigger the push (handoff → BWS; best-effort — the 10m refresh
+      #    is the fallback, the 15m wait below covers it) and the pull
+      #    (BWS → target Secret; the ES triggeredAt annotation is immediate)
+      kubectl -n "$STATE_NS" annotate pushsecret litellm-rotator \
+        reconcile.external-secrets.io/triggeredAt="$(date +%s)" --overwrite >/dev/null 2>&1 || true
       kubectl -n home annotate externalsecret "$es" \
         reconcile.external-secrets.io/triggeredAt="$(date +%s)" --overwrite >/dev/null
 
@@ -183,7 +186,8 @@ data:
       synced=""
       i=0
       # 15 min: the PushSecret may only re-push on its 10m refreshInterval
-      # (the triggeredAt annotation is best-effort) — the window must cover it
+      # (the triggeredAt annotation is best-effort) — the window must cover
+      # the BWS round-trip before the ES pull can see the new value
       while [ $i -lt 180 ]; do
         cur=$(kubectl -n home get secret "$tsec" -o jsonpath="{.data.$tkey}" 2>/dev/null \
           | base64 -d | fp)
