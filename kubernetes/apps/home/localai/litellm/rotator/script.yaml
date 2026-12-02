@@ -55,11 +55,13 @@ data:
       esac
     done
 
-    # fleet: alias externalsecret target-secret target-key pod-label
+    # fleet: alias externalsecret target-secret target-key pod-label env-var
+    # (env-var = the consumer env that receives the key — the cutover gate
+    # reads it from the running pod, immune to restart-timing races)
     FLEET="
-    mamahuhu mamahuhu-litellm mamahuhu litellm-api-key app.kubernetes.io/name=mamahuhu
-    librechat librechat-litellm librechat-litellm THEKAO_AI_API_KEY app.kubernetes.io/name=librechat
-    open-webui openwebui-litellm openwebui-litellm OPENAI_API_KEY app.kubernetes.io/name=openwebui
+    mamahuhu mamahuhu-litellm mamahuhu litellm-api-key app.kubernetes.io/name=mamahuhu OPENAI_API_KEY
+    librechat librechat-litellm librechat-litellm THEKAO_AI_API_KEY app.kubernetes.io/name=librechat THEKAO_AI_API_KEY
+    open-webui openwebui-litellm openwebui-litellm OPENAI_API_KEY app.kubernetes.io/name=openwebui OPENAI_API_KEY
     "
 
     PGPOD=""
@@ -111,7 +113,7 @@ data:
     FAILURES=0
 
     rotate_one() {
-      alias="$1" es="$2" tsec="$3" tkey="$4" label="$5"
+      alias="$1" es="$2" tsec="$3" tkey="$4" label="$5" envvar="$6"
       echo "=== [$alias]"
 
       # interval gate (state carries only timestamps/hashes)
@@ -205,30 +207,59 @@ data:
       t_sync=$(date +%s)
       echo "target secret synced (fp=$newfp)"
 
-      # 5. cutover proof: the consumer pod must have restarted AFTER the sync
-      #    (env from Secret resolves at container start — a pod started before
-      #    t_sync still holds the old key; Reloader restarts on change)
+      # 5. cutover proof: read the key's env var from the RUNNING pod and
+      #    compare its fingerprint. This is the actual cutover — immune to
+      #    the restart-timing race that plagued the startTime proxy (the
+      #    fp-detection can land before OR after Reloader's restart; the env
+      #    check passes exactly when the serving pod holds the new key).
       cut=""
       i=0
-      # 20 min: Reloader normally fires within ~1 min of the secret change;
-      # the margin covers slow rollouts (observed 2026-12-02: pod restart
-      # landed ~1 min after this gate gave up — wide windows, self-heal next)
       while [ $i -lt 240 ]; do
-        started=$(kubectl -n home get pods -l "$label" -o jsonpath='{.items[0].status.startTime}')
-        if [ -n "$started" ] && [ "$(epoch "$started")" -ge "$t_sync" ]; then cut=yes; break; fi
+        pod=$(kubectl -n home get pods -l "$label" -o jsonpath='{.items[0].metadata.name}')
+        if [ -n "$pod" ]; then
+          cur=$(kubectl -n home exec "$pod" -- sh -c \
+            "printf %s "\$$envvar" | sha256sum | cut -c1-12" 2>/dev/null || true)
+          if [ "$cur" = "$newfp" ]; then cut=yes; break; fi
+        fi
         sleep 5; i=$((i+1))
       done
       if [ "$cut" != yes ]; then
-        echo "FAIL: consumer ($label) never restarted onto the new value"
+        echo "FAIL: consumer ($label) env never carried the new key (fp $cur != $newfp)"
         echo "      dual-key window left open; check Reloader; retry next run"
         FAILURES=$((FAILURES+1)); return 0
       fi
-      echo "consumer restarted after sync (start=$started) — cutover verified"
+      echo "consumer pod $pod serving the new key — cutover verified"
 
       # 6. auth-check the new key before retiring anything
       code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $newkey" \
         "$LITELLM_BASE/v1/models" 2>/dev/null || echo 000)
       [ "$code" = 200 ] || { echo "FAIL: new key auth-check HTTP $code"; FAILURES=$((FAILURES+1)); return 0; }
+
+      # 6a. openwebui only: the app reads connection keys from its config
+      # table (openai.api_keys, thekao entry), NOT the env — update the DB
+      # entry and restart, or the app keeps presenting the retired key
+      # (2026-12-02 incident). Values piped, never printed.
+      if [ "$alias" = "open-webui" ]; then
+        dburl=$(kubectl -n home get secret openwebui -o jsonpath='{.data.DATABASE_URL}' | base64 -d)
+        base_urls=$(kubectl exec -n databases "$(pgpod)" -c postgres -- sh -c \
+          "psql '$dburl' -tA -c \"SELECT value FROM config WHERE key='openai.api_base_urls'\"" 2>/dev/null)
+        keys=$(kubectl exec -n databases "$(pgpod)" -c postgres -- sh -c \
+          "psql '$dburl' -tA -c \"SELECT value FROM config WHERE key='openai.api_keys'\"" 2>/dev/null)
+        idx=$(printf '%s' "$base_urls" | jq -r 'to_entries | map(select(.value | test("thekao")))[0].key')
+        if [ -n "$idx" ] && [ "$idx" != "null" ]; then
+          newkeys=$(printf '%s' "$keys" | jq -c --argjson i "$idx" --rawfile v /tmp/newkey '.[$i] = $v')
+          printf '%s' "$newkey" > /tmp/newkey
+          printf "UPDATE config SET value='%s' WHERE key='openai.api_keys';\n" "$newkeys" \
+            | kubectl exec -i -n databases "$(pgpod)" -c postgres -- sh -c "psql '$dburl'" >/dev/null \
+            || { echo "FAIL: openwebui config DB update"; FAILURES=$((FAILURES+1)); return 0; }
+          rm -f /tmp/newkey
+          kubectl -n home rollout restart deploy/openwebui >/dev/null
+          kubectl -n home rollout status deploy/openwebui --timeout=180s >/dev/null \
+            || { echo "FAIL: openwebui post-hook rollout"; FAILURES=$((FAILURES+1)); return 0; }
+          echo "openwebui config DB updated + app restarted (app-level cutover)"
+        fi
+        unset dburl base_urls keys newkeys
+      fi
 
       # 7. retire old, rename new, re-attribute history, sync counter
       new_hash=$(dbq "SELECT token FROM \"LiteLLM_VerificationToken\" WHERE key_alias = '${alias}-rotating'")
@@ -304,11 +335,11 @@ data:
 
     echo "litellm-key-rotator run $(date -u +%FT%TZ) dry=$DRY_RUN force=$FORCE only=${ONLY:-all}"
     printf '%s\n' "$FLEET" > /tmp/fleet.txt
-    while read -r alias es tsec tkey label; do
+    while read -r alias es tsec tkey label envvar; do
       [ -n "$alias" ] || continue
       if [ -n "$ONLY" ] && [ "$ONLY" != "$alias" ]; then continue; fi
       finish_pending "$alias" "$es" "$tsec" "$tkey" || true
-      rotate_one "$alias" "$es" "$tsec" "$tkey" "$label"
+      rotate_one "$alias" "$es" "$tsec" "$tkey" "$label" "$envvar"
     done < /tmp/fleet.txt
 
     if [ "$FAILURES" -gt 0 ]; then

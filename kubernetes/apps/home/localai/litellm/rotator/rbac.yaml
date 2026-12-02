@@ -9,8 +9,8 @@
 #   - home externalsecrets: annotate to force an ESO sync
 #   - home secrets (named): read the litellm master key + verify target
 #     Secret fingerprints after sync
-#   - home pods: read start times (cutover proof: pod restarted after the
-#     Secret changed) — NO exec in home
+#   - home pods + exec: the cutover gate reads the key env var's
+#     fingerprint from the running pod (hash only, value never printed)
 #   - databases pods + exec: psql on the CNPG primary (metadata copy,
 #     SpendLogs re-attribution, counter sync) — the same statements the
 #     workstation tool runs
@@ -47,11 +47,22 @@ rules:
     verbs: ["get", "patch"]
   - apiGroups: [""]
     resources: ["secrets"]
-    resourceNames: ["litellm", "mamahuhu", "librechat-litellm", "openwebui-litellm"]
+    resourceNames: ["litellm", "mamahuhu", "librechat-litellm", "openwebui-litellm", "openwebui"]
     verbs: ["get"]
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["get", "list"]
+  # cutover gate: read the key env var's fingerprint from running pods
+  # (hash only — the key value never transits this channel)
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  # openwebui post-cutover hook: its app DB is the real key consumer —
+  # update + restart (secret-mounted env alone is not the app's source)
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["openwebui"]
+    verbs: ["get", "patch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
