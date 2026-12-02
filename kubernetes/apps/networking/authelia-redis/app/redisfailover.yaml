@@ -1,0 +1,61 @@
+---
+apiVersion: databases.spotahome.com/v1
+kind: RedisFailover
+metadata:
+  name: authelia-redis
+  namespace: networking
+  annotations:
+    kubernetes.io/change-notice: >-
+      Dedicated session store for authelia (2026-12-02). Stateless by decision
+      (operator default emptyDir, no RDB): a full-cluster restart costs a
+      one-time re-login, accepted. The 2026-07 shared-redis HA teardown
+      (PR #1962) failed because clients hardcoded to the redis-primary DNS
+      name never followed Sentinel elections; authelia is sentinel-native
+      (session.redis.high_availability in its chart values) so it follows
+      promotions this time. Clients connect via rfs-authelia-redis:26379,
+      master name mymaster.
+spec:
+  auth:
+    secretPath: authelia-redis-auth
+  redis:
+    replicas: 3
+    image: redis:7.4-alpine
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+    customConfig:
+      # graceful degradation under pressure instead of write errors on the
+      # auth path; TTL'd session keys keep memory bounded well below this
+      - "maxmemory 128mb"
+      - "maxmemory-policy allkeys-lru"
+    topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/component: redis
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+  sentinel:
+    replicas: 3
+    image: redis:7.4-alpine
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 64Mi
+    customConfig:
+      # 10s detection + 30s failover budget keeps the auth blip well under
+      # the old single-replica restart cost (30-90s)
+      - "down-after-milliseconds 10000"
+      - "failover-timeout 30000"
+    topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/component: sentinel
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule

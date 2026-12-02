@@ -401,3 +401,38 @@ day on 2026-12-01 (hash-instead-of-key incident). Built
 - Validation: end-to-end scratch-key rotation both paths (immediate
   delete-old + deferred finisher), rename-back verified in DB, scratch keys
   cleaned up, `--audit` green.
+
+## 2026-12-02 (evening): usage-metric persistence for litellm rotations
+
+Operator requirement: rotation must keep usage/cost history **tied to the
+key** — a replacement key must inherit the full record, not split analytics
+across old/new token hashes. Verified where the data lives, then built it:
+
+- **`LiteLLM_SpendLogs`** (per-request, keyed by token hash) is what the
+  spend views/UI read (`MonthlyGlobalSpendPerKey`, `Last30dKeysBySpend` …);
+  **`LiteLLM_DeletedVerificationToken`** is a full tombstone `/key/delete`
+  writes automatically (row + spend + metadata + `deleted_at/by` — confirmed
+  live: scratch deletions landed there); the key-row `spend` counter is an
+  **async aggregate that lags the logs** (observed: request logged minutes
+  before the counter moved).
+- **rotations now re-attribute history**: at completion the tool UPDATEs
+  all SpendLogs rows from the old hash to the new one (analytics then show
+  the complete history under the key), syncs the live counter from the logs
+  sum (source of truth, immune to counter lag), and relies on the tombstone
+  + `rotated_from`/`rotated_at` metadata for permanent lineage.
+- **`sync <key>` subcommand**: litellm flushes SpendLogs with a delay, so
+  requests made just before retirement can land under the old hash after
+  the sweep. `sync` walks the rotation chain (current key → tombstones via
+  `metadata.rotated_from`, up to 5 hops) and re-sweeps idempotently; also
+  fixes the counter. Run it a few minutes after finishing a busy rotation.
+- Dropped the earlier old-row counter carry design (superseded — it read
+  the laggy counter; logs sum is strictly better).
+- **in-place rotation rejected** (asked): no API to change a key's secret
+  (hash-only storage), DB path needs redis flush + litellm restart (blips
+  ALL consumers), destroys the old hash (no rollback if delivery fails) —
+  and rotation is a consumer-delivery problem anyway: the consumer must
+  hold a working key for the whole sops→Flux→Reloader cutover window, which
+  dual-key provides and in-place cannot.
+- Validated end-to-end with real completions (glm-5.3-flash, 2.45e-06
+  spend): late-flushed straggler caught by `sync`, counter matched logs sum,
+  tombstone lineage confirmed, scratch keys + test log rows cleaned up.
