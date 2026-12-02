@@ -16,6 +16,7 @@ detail. Summary:
 | 08 encryption at rest | complete (secretbox + rewrite + defrag verified); LUKS = recorded deferral |
 | 09 quorum restore | complete (2026-12-02: cp-01 rejoined + defrag done; gate lifted) |
 | 10 workstation boundary | live runbook; age keys off-disk; SSH inventory pending |
+| 11 litellm key BWS + auto-rotation | design only (2026-12-02); manual rotation tooling complete and production-proven |
 **Companion context:** incident and rotation worklogs (kept private; not in this repository)
 
 These are standalone implementation plans. Each file contains its own prerequisites, commands, acceptance tests, rollback, and maintenance notes.
