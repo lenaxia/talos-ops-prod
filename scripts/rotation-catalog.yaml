@@ -37,21 +37,21 @@ secrets:
   oidc-llmsafespaces: {handler: oidc, params: {client-id: llmsafespaces, vars-prefix: LLMSPACES}}
 
   # --- LiteLLM virtual keys (key_alias in the LiteLLM_VerificationToken
-  # table). Delivery = the handoff Secret in flux-system (the rotation
-  # source of truth; plan 11 phase 2): ESO reads it via the local
-  # kubernetes SecretStore, Reloader restarts consumers. Annotate the
-  # app's ExternalSecret to force an immediate sync.
+  # table). Delivery = BWS (plan 11): --deliver bws: writes the value,
+  # ESO syncs the app's ExternalSecret, Reloader restarts the consumer.
+  # The in-cluster rotator writes via handoff Secret → PushSecret → BWS
+  # (note discipline: PushSecret-managed notes, see rotator/pushsecret.yaml).
   litellm-key-mamahuhu:
     handler: litellm
-    params: {key: mamahuhu, deliver: "k8s:flux-system/litellm-rotator-handoff:mamahuhu"}
+    params: {key: mamahuhu, deliver: "bws:litellm-key-mamahuhu"}
     description: LiteLLM virtual key — mamahuhu OCR LLM fallback
   litellm-key-librechat:
     handler: litellm
-    params: {key: librechat, deliver: "k8s:flux-system/litellm-rotator-handoff:librechat"}
+    params: {key: librechat, deliver: "bws:litellm-key-librechat"}
     description: LiteLLM virtual key — librechat platform-wide endpoint
   litellm-key-open-webui:
     handler: litellm
-    params: {key: open-webui, deliver: "k8s:flux-system/litellm-rotator-handoff:open-webui"}
+    params: {key: open-webui, deliver: "bws:litellm-key-open-webui"}
     description: LiteLLM virtual key — open-webui chat backend
   # virtual keys delivered outside this repo (rotate with --deliver print):
   #   litellm-key-llmsafespaces-org  (llmsafespaces, k8s:llmsafespaces/…)
