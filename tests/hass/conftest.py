@@ -42,6 +42,21 @@ ALL_SEGMENTS = [SEG_SERENA_HB, SEG_SERENA_GROUND, SEG_MIKE_HB]
 LOCAL_TZ = ZoneInfo("America/Los_Angeles")
 
 
+@pytest.fixture(autouse=True)
+def expected_lingering_timers() -> bool:
+    """Tolerate the sun entity platform's 30s update-interval timer.
+
+    Every package test that evaluates sun triggers/conditions starts the
+    sun integration; its EntityPlatform update loop re-arms an interval
+    timer that survives hass.async_stop(), tripping phacc's strict
+    cleanup check (31 passed / 31 teardown errors when strict). This is
+    the same escape hatch HA core tests use via
+    @pytest.mark.parametrize("expected_lingering_timers", [True]) —
+    hoisted to the suite because the sun setup is shared.
+    """
+    return True
+
+
 def local(hour: int, minute: int = 0, day: int = 5, month: int = 10) -> datetime:
     """Aware datetime in the cluster's timezone (Oct 2026 by default)."""
     return datetime(2026, month, day, hour, minute, tzinfo=LOCAL_TZ)
