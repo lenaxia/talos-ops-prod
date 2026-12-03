@@ -29,7 +29,9 @@ jobs:
     # shared bot list; add org-specific bots here.
     if: ${{ !contains(fromJson('["renovate[bot]","llm-provider[bot]"]'), github.event.pull_request.user.login) }}
     uses: lenaxia/ai-workflows/.github/workflows/pr-review.yml@v0.2.31
-    secrets: inherit
+    secrets:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_API_BASE: ${{ secrets.OPENAI_API_BASE }}
     with:
       version: v0.2.31
       project_name: talos-ops-prod
