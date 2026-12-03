@@ -55,6 +55,9 @@ spec:
               # under /app/data on the PVC (self-contained canary — the
               # komga NFS share can be mounted at /app/data/library later).
               FMD_WEB_DATA_DIR: /app/data
+              # SPA bundle location in the image (unset → static handler
+              # never mounts → every page falls to the API 404 envelope).
+              FMD_STATIC_DIR: /app/web/dist-web
               # Live module egress: the engine must reach every site
               # (without this every site reads dead).
               FMD_HTTP_ALLOW_HOSTS: "*"
