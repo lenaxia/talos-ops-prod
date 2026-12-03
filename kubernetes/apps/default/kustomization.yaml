@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - ./echo-server-shadow/ks.yaml
   - ./tinyrsvp/ks.yaml
+  - ./fmd-web/ks.yaml
