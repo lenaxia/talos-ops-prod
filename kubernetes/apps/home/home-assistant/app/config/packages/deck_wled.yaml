@@ -1,0 +1,63 @@
+# =============================================================================
+# Deck WLED package — xmas lights dusk schedule
+# =============================================================================
+# The deck light strip (WLED.deck, light.wled) is seasonal decoration with
+# no daytime use, so it gets a simple two-point schedule instead of the
+# occupancy-aware shutoffs the Z-Wave exterior lights use:
+#
+#   1. ON at sunset minus 30 minutes (the same dusk-on baseline the UI
+#      automation "Exterior Lights: Sunset & Sunrise" uses for the wall
+#      lights).
+#   2. OFF at 03:00, unconditionally (hard cutoff).
+#
+# Deliberately independent of the exterior_lights package: the everyone-
+# asleep shutoff and midnight cutoff there target ONLY the three wall
+# switches (switch.on_off_switch / switch.s2_on_off_switch /
+# switch.exterior_lights_2) — the deck strip is not part of the legacy
+# exterior group, so nothing in that package will fight this schedule.
+#
+# Tuning:
+#   - On point: the offset on the sun trigger (negative = before sunset).
+#   - Off point: the "at" on the time trigger.
+#   - WLED power-on behavior (preset/restore) is configured on the WLED
+#     device itself; this automation only sends brightness.
+# =============================================================================
+
+deck_wled:
+
+  automation:
+    # -------------------------------------------------------------------------
+    - id: deck_wled_sunset_3am
+      alias: "DECK: WLED xmas lights — on 30m before sunset, off 3am"
+      description: >
+        Seasonal deck strip schedule: dusk-on at sunset minus 30 minutes
+        (matching the wall lights' dusk baseline), hard off at 03:00.
+        Independent of the exterior_lights package by design — that
+        package manages only the three wall switches.
+      triggers:
+        - trigger: sun
+          event: sunset
+          offset: "-00:30:00"
+          id: dusk_on
+        - trigger: time
+          at: "03:00:00"
+          id: off_3am
+      actions:
+        - choose:
+            - conditions:
+                - condition: trigger
+                  id: dusk_on
+              sequence:
+                - action: light.turn_on
+                  data:
+                    brightness: 255
+                  target:
+                    entity_id: light.wled
+            - conditions:
+                - condition: trigger
+                  id: off_3am
+              sequence:
+                - action: light.turn_off
+                  target:
+                    entity_id: light.wled
+      mode: single
