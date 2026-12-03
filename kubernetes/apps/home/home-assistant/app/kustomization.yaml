@@ -25,6 +25,7 @@ configMapGenerator:
       - config/packages/exterior_lights.yaml
       - config/packages/garage_flash_light.yaml
       - config/packages/bedroom_blinds.yaml
+      - config/packages/deck_wled.yaml
   - name: ha-custom-sentences
     files:
       - house.yaml=config/custom-sentences/house.yaml
