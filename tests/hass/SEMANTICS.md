@@ -1,15 +1,25 @@
 # Harness semantic-parity audit
 
-The harness pins HA **2026.2.3** (newest published to PyPI) while the cluster
-runs **2026.9.4** (`ghcr.io/lenaxia/home-assistant`, helm-release.yaml). This
-audit verifies the HA behaviors the test suite depends on are identical
-between the two, so version skew cannot silently invalidate test results.
+The harness pins HA **2026.10.2** (the exact version pytest-homeassistant-
+custom-component 0.13.373 requires) while the cluster runs **2026.9.4**
+(`ghcr.io/lenaxia/home-assistant`, helm-release.yaml). This audit verifies
+the HA behaviors the test suite depends on are identical between the two,
+so version skew cannot silently invalidate test results.
 
 Audit date: 2026-10-05, performed against tag **2026.9.4** (all five audited
 files are also byte-identical between 2026.9.3 and 2026.9.4, so conclusions
 carry across patch releases in that series). **Re-run this audit whenever
 either version changes.** Method: fetch the deployed tag's source from
 `home-assistant/core` and diff against the installed harness copy.
+
+Re-audit 2026-12-03 (harness 2026.2.3 -> 2026.10.2, against deployed
+**2026.9.4**): all five semantics unchanged. 2026.10.2 migrates schema
+validation from voluptuous to `probatio` (marker/schema renames only) and
+adds a `CONFIGURATION_ERRORS` classification in `helpers/script.py` (stops
+scripts under `continue_on_error` for config-type errors) — neither touches
+the audited behaviors. Row 1's OR-case sits at L127 in 2026.10.2 with an
+explicit comment; row 5's mechanism is unchanged (`_ConditionFail(_HaltScript)`
+raised at L824, caught per-branch at L524).
 
 | # | Semantic | File(s) | 2026.2.3 | 2026.9.3 | Verdict |
 |---|---|---|---|---|---|
