@@ -422,10 +422,12 @@ data:
       [ "${#newkey}" -gt 10 ] || { echo "FAIL: generate response missing key"; FAILURES=$((FAILURES+1)); return 0; }
       newfp=$(printf '%s' "$newkey" | sha256sum | cut -c1-12)
 
-      # mirror into the handoff (BWS DR copy) — field name sanitized
+      # mirror into the handoff (BWS DR copy) — field name lowercased to
+      # match the PushSecret entry (state keys stay underscored separately)
+      hfield=$(printf '%s' "$alias" | tr ' ' '_' | tr 'A-Z' 'a-z')
       printf '%s' "$newkey" | base64 | tr -d '\n' > /tmp/na.b64
       kubectl -n "$STATE_NS" get secret "$HANDOFF" -o json \
-        | jq --arg f "$skey" --rawfile v /tmp/na.b64 \
+        | jq --arg f "$hfield" --rawfile v /tmp/na.b64 \
              '.data[$f] = $v | .metadata |= {name: .name, namespace: .namespace}' \
         | kubectl apply -f - >/dev/null || echo "WARN: handoff mirror failed (non-fatal)" >&2
       rm -f /tmp/na.b64
