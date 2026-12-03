@@ -51,8 +51,9 @@ spec:
               TZ: ${TIMEZONE}
               PORT: "3000"
               NODE_ENV: production
-              # db, downloads, token live under /app/data; the library subdir
-              # is the NFS komga share (mounted below) so Komga sees the manga.
+              # db, library, downloads and the generated API token all live
+              # under /app/data on the PVC (self-contained canary — the
+              # komga NFS share can be mounted at /app/data/library later).
               FMD_WEB_DATA_DIR: /app/data
               # Live module egress: the engine must reach every site
               # (without this every site reads dead).
@@ -122,12 +123,3 @@ spec:
         existingClaim: fmd-web-data
         globalMounts:
           - path: /app/data
-      library:
-        enabled: true
-        type: custom
-        volumeSpec:
-          nfs:
-            server: ${NAS_ADDR}
-            path: ${NFS_KOMGA_MEDIA}
-        globalMounts:
-          - path: /app/data/library
