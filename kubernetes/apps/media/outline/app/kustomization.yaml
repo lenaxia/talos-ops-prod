@@ -19,6 +19,6 @@ patches:
     version: v2
 resources:
   - smtp-ca.yaml
-- secret.sops.yaml
-- helm-release.yaml
-- externalsecret.yaml
+  - secret.sops.yaml
+  - helm-release.yaml
+  - externalsecret.yaml
