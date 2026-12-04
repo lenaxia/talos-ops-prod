@@ -5,13 +5,19 @@ metadata:
   name: &appname vllm-classifier
   namespace: &namespace home
 spec:
-  # 2026-12-04: repurposed at operator direction — controller `a` now serves
-  # Qwen/Qwen4-35B-A3B-FP8 with the official vLLM `qwen4` image, TP2 across
-  # BOTH 3090s (24 GiB each; ~39.7 GiB FP8 weights → ~20 GiB/GPU). Controller
-  # `b` is gone — its GPU is the second half of a's TP2. fp8 KV instead of the
-  # recipe's nvfp4 (Ampere sm_86 has no FP4 hardware). --max-model-len auto:
-  # vLLM logs the effective cap at boot; the 20.5 GiB n-gram table is
-  # offloaded to host RAM by default. Rollback = git revert this file.
+  # 2026-12-04 (2nd revision): vLLM Qwen4-FP8 attempt SHELVED at operator
+  # direction — kept in git history (commit 8e0fb0c84) for revival once an
+  # AWQ/W4A16 quant ships or the recipe image firms up. First attempt hit the
+  # old 15m helm timeout mid-download and Flux remediation rolled it back.
+  #
+  # Now: Strata (llama.cpp engine) serving unsloth Qwen4-35B-A3B-GGUF
+  # UD-Q4_K_XL, TP across BOTH 3090s — the qfn-vllm deploy formula
+  # (initContainer snapshot download -> /models PVC -> serve local files).
+  # Same qwen4exp arch family as the Qwen3.8-Flash-Next GGUFs the 4090 strata
+  # already serves, so the engine (0.1.73, image bumped 0.2.12 -> 0.2.25)
+  # loads it. CONTEXT=1048576 is Qwen4's native window; the 20.5 GiB n-gram
+  # engram stays on disk (lazy mmap) per the unsloth recipe. Controller `b`
+  # is gone — its GPU is the second half of the layer split.
   interval: 15m
   chart:
     spec:
@@ -46,8 +52,10 @@ spec:
         annotations:
           reloader.stakater.com/auto: 'true'
         initContainers:
-          # Qwen4-35B-A3B-FP8 ≈ 57 GiB / 33 shards. Resumable; vLLM serves
-          # the local snapshot so first boot does not race the startup probe.
+          # unsloth UD-Q4_K_XL (2 shards: weights+MTP, engram table) +
+          # mmproj-BF16 vision projector ~= 37 GiB. Resumable. Files are
+          # flattened to /models top level to match the layout strata's
+          # model scan expects (same shape as the Qwen3.8 GGUFs).
           model-download:
             image:
               repository: python
@@ -55,15 +63,35 @@ spec:
             command: ["/bin/sh", "-c"]
             args:
               - |
+                set -e
                 pip install --quiet huggingface_hub
+                # clear the shelved FP8 vLLM attempt's partial snapshot
+                rm -rf /models/model-*.safetensors \
+                       /models/model.safetensors.index.json \
+                       /models/config.json /models/generation_config.json \
+                       /models/preprocessor_config.json \
+                       /models/processor_config.json \
+                       /models/video_preprocessor_config.json \
+                       /models/tokenizer-compat /models/tokenizer_config.json \
+                       /models/tiktoken.model /models/encoding_qwen4.py \
+                       /models/tokenization_qwen4.py /models/qwen4_detector.py \
+                       /models/processing_qwen4.py /models/*.md /models/LICENSE \
+                       /models/.gitattributes /models/draft_model_config.json \
+                       /models/*.json /models/*.py 2>/dev/null || true
                 python - <<'EOF'
                 from huggingface_hub import snapshot_download
                 snapshot_download(
-                    repo_id="Qwen/Qwen4-35B-A3B-FP8",
+                    repo_id="unsloth/Qwen4-35B-A3B-GGUF",
                     local_dir="/models",
+                    allow_patterns=["UD-Q4_K_XL/*", "mmproj-BF16.gguf"],
                     max_workers=4,
                 )
                 EOF
+                if [ -d /models/UD-Q4_K_XL ]; then
+                  mv /models/UD-Q4_K_XL/*.gguf /models/
+                  rm -rf /models/UD-Q4_K_XL
+                fi
+                ls -la /models
             envFrom:
               - secretRef:
                   name: *appname
@@ -76,94 +104,71 @@ spec:
         containers:
           app:
             image:
-              repository: vllm/vllm-openai
-              # renovate: depName=vllm/vllm-openai
-              # official Qwen4-35B-A3B serving image (recipes.vllm.ai/Qwen/Qwen4-35B-A3B)
-              tag: qwen4@sha256:63a160daa7b2c7eac713d2097c6d84d52d4ccf9a935788acdd610a563d39d286
-            command: ["/bin/sh", "-c"]
-            args:
-              - |
-                vllm serve /models \
-                    --served-model-name qwen4 \
-                    --trust-remote-code \
-                    --tensor-parallel-size 2 \
-                    --max-model-len auto \
-                    --max-num-seqs 2 \
-                    --gpu-memory-utilization 0.97 \
-                    --kv-cache-dtype fp8 \
-                    --attention-config.indexer_kv_dtype fp8 \
-                    --enable-prefix-caching \
-                    --enable-chunked-prefill \
-                    --enable-auto-tool-choice \
-                    --tool-call-parser qwen4 \
-                    --reasoning-parser qwen4 \
-                    --disable-flashinfer-autotune \
-                    --speculative-config '{"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}' \
-                    --host 0.0.0.0 \
-                    --port 8000
+              repository: ghcr.io/niko1221/strata
+              # 0.2.25: Qwen engine 0.1.73; custom-GGUF model files supported
+              # since 0.2.23. cuda13 matches the node's driver (595.91/CUDA 13.2).
+              tag: 0.2.25-cuda13
             env:
               - name: TZ
                 value: ${TIMEZONE}
+              - name: FAMILY
+                value: qwen
+              - name: MODEL
+                value: UD-Q4_K_XL
+              # Qwen4-35B-A3B native window; strata steps down only if the
+              # 2x 3090s cannot hold it (this is the number we benchmark).
+              - name: CONTEXT
+                value: "1048576"
+              - name: PARALLEL
+                value: "2"
+              - name: MODEL_PATH
+                value: /models
+              - name: API_KEY
+                value: local-benchmark
               - name: NVIDIA_VISIBLE_DEVICES
                 value: "GPU-755d8528-c8c7-5fd4-f441-f061368f4547,GPU-6726851a-d64e-09c8-a938-1537593e3106" # 3090 FE + 3090 Zotac
-              - name: VLLM_WORKER_MULTIPROC_METHOD
-                value: spawn
-              - name: VLLM_USE_RUST_FRONTEND
+              - name: NVIDIA_DRIVER_CAPABILITIES
+                value: compute,utility
+              # recipe flags from the 2x3090 community recipe + thread
+              # consensus (carried from the 4090 strata release)
+              - name: STRATA_HC_Q8
                 value: "1"
-              - name: PYTORCH_CUDA_ALLOC_CONF
-                value: "expandable_segments:True,max_split_size_mb:512"
-            envFrom:
-              - secretRef:
-                  name: *appname
+              - name: STRATA_ROUTE_TAIL_SKIP
+                value: "0"
             probes:
-              # 57 GiB load from PVC + TP2 torch.compile + MTP graphs on
-              # 3090s: allow up to 20 min. Startup probe owns the slow-boot
-              # window; liveness/readiness are gated on startup success.
+              # model prep + engine component downloads + load: up to 20 min
               startup:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet:
-                    path: /health
-                    port: 8000
+                  tcpSocket:
+                    port: 8080
                   periodSeconds: 30
                   failureThreshold: 40
-                  timeoutSeconds: 10
               liveness:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet:
-                    path: /health
-                    port: 8000
-                  initialDelaySeconds: 15
+                  tcpSocket:
+                    port: 8080
                   periodSeconds: 30
-                  successThreshold: 1
-                  failureThreshold: 5
-                  timeoutSeconds: 10
+                  failureThreshold: 6
               readiness:
                 enabled: true
                 custom: true
                 spec:
-                  httpGet:
-                    path: /health
-                    port: 8000
-                  initialDelaySeconds: 15
+                  tcpSocket:
+                    port: 8080
                   periodSeconds: 15
-                  successThreshold: 1
                   failureThreshold: 5
-                  timeoutSeconds: 10
             resources:
-              # GPU-resident FP8 weights ~39.7 GiB (TP2: ~20 GiB/card) + 2 GiB
-              # MTP; ~2-3 GiB/card left for KV/activations — the context cap
-              # comes from that, vLLM logs it with --max-model-len auto.
-              # Host side: 20.5 GiB n-gram table (offloaded by default).
+              # strata plans from host RAM (/proc/meminfo); a memory limit
+              # killed the load on the 4090 release — keep it limit-less.
               requests:
-                cpu: "4"
-                memory: 40Gi
+                cpu: "8"
+                memory: 48Gi
                 nvidia.com/gpu: "2"
               limits:
-                memory: 64Gi
                 nvidia.com/gpu: "2"
 
     persistence:
@@ -173,7 +178,12 @@ spec:
         existingClaim: vllm-models
         globalMounts:
           - path: /models
-      # keep mounted: helm owns PVC "vllm-classifier" (20 GiB, AWQ 30B cache).
+      # strata state/engine downloads (same as the 4090 release: ephemeral)
+      state:
+        type: emptyDir
+        globalMounts:
+          - path: /data
+      # keep mounted: helm owns PVC "vllm-classifier" (20 GiB, old AWQ cache).
       # Dropping this entry would let helm delete the claim on upgrade.
       data:
         enabled: true
@@ -183,12 +193,6 @@ spec:
         size: 20Gi
         globalMounts:
           - path: /root/.cache/huggingface
-      shm:
-        type: emptyDir
-        medium: Memory
-        sizeLimit: 8Gi
-        globalMounts:
-          - path: /dev/shm
     service:
       app:
         enabled: false
@@ -211,16 +215,13 @@ spec:
               app.kubernetes.io/instance: vllm-classifier
             ports:
               - name: http
-                port: 8000
-                targetPort: 8000
+                port: 8080
+                targetPort: 8080
                 protocol: TCP
-      # Per-replica ClusterIP service for per-REQUEST load balancing via the
-      # LiteLLM router (kube-proxy balances the shared service per TCP
-      # connection; litellm's keep-alive pool pinned fleet traffic to one pod,
-      # 2026-10-02). 2026-12-04: single TP2 controller now — only svc-a
-      # remains; the `classifier` model routes in LiteLLM must be repointed at
-      # `qwen4` before they carry traffic again. The shared LoadBalancer
-      # service stays for external probe traffic.
+      # 2026-12-04: single TP deployment now — only svc-a remains; strata
+      # serves on 8080. The LiteLLM `classifier` model entries were retired
+      # with the old pods; `qwen4` routes here (see litellm helm-release).
+      # The shared LoadBalancer service stays for external probe traffic.
       svc-a:
         enabled: true
         forceRename: vllm-classifier-a
@@ -239,6 +240,6 @@ spec:
               app.kubernetes.io/controller: a
             ports:
               - name: http
-                port: 8000
-                targetPort: 8000
+                port: 8080
+                targetPort: 8080
                 protocol: TCP
