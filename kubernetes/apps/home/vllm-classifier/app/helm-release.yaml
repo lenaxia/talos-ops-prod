@@ -67,6 +67,19 @@ spec:
             args:
               - |
                 set -e
+                # fast path: shards already on the PVC (flattened to /models
+                # top level on first download). Without this check,
+                # snapshot_download re-fetches all 37 GiB every boot because
+                # the flattened layout no longer matches its metadata —
+                # which blew the 10-min deployment deadline (flap loop,
+                # 2026-12-04).
+                if [ -f /models/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf ] && \
+                   [ -f /models/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf ] && \
+                   [ -f /models/mmproj-BF16.gguf ]; then
+                  echo "SKIP: Qwen4 GGUFs + mmproj already present"
+                  ls -la /models
+                  exit 0
+                fi
                 pip install --quiet huggingface_hub
                 python - <<'EOF'
                 from huggingface_hub import snapshot_download
