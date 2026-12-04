@@ -105,9 +105,10 @@ spec:
           app:
             image:
               repository: ghcr.io/niko1221/strata
-              # 0.2.25: Qwen engine 0.1.73; custom-GGUF model files supported
-              # since 0.2.23. cuda13 matches the node's driver (595.91/CUDA 13.2).
-              tag: 0.2.25-cuda13
+              # 0.2.24: Qwen engine 0.1.72, custom-GGUF model files supported
+              # since 0.2.23. 0.2.25 images are not on ghcr yet (checked
+              # 2026-12-04); cuda13 matches the node driver (595.91/CUDA 13.2).
+              tag: 0.2.24-cuda13
             env:
               - name: TZ
                 value: ${TIMEZONE}
