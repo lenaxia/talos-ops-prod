@@ -1,0 +1,15 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vllm-models
+  namespace: home
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: openebs-hostpath
+  resources:
+    requests:
+      # Qwen4-35B-A3B-FP8 snapshot ≈ 57 GiB; openebs-hostpath has no volume
+      # expansion, so provision with headroom for future FP8-family quants.
+      storage: 120Gi

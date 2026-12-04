@@ -20,5 +20,7 @@ spec:
       namespace: home
   interval: 30m
   retryInterval: 1m
-  timeout: 3m
+  # 2026-12-04: Qwen4 model download (~57 GiB, resumable) + TP2 load can
+  # legitimately exceed the old 3m window without being a failure.
+  timeout: 20m
 ---

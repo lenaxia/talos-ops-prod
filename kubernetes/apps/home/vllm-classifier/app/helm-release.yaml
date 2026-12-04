@@ -5,6 +5,13 @@ metadata:
   name: &appname vllm-classifier
   namespace: &namespace home
 spec:
+  # 2026-12-04: repurposed at operator direction — controller `a` now serves
+  # Qwen/Qwen4-35B-A3B-FP8 with the official vLLM `qwen4` image, TP2 across
+  # BOTH 3090s (24 GiB each; ~39.7 GiB FP8 weights → ~20 GiB/GPU). Controller
+  # `b` is gone — its GPU is the second half of a's TP2. fp8 KV instead of the
+  # recipe's nvfp4 (Ampere sm_86 has no FP4 hardware). --max-model-len auto:
+  # vLLM logs the effective cap at boot; the 20.5 GiB n-gram table is
+  # offloaded to host RAM by default. Rollback = git revert this file.
   interval: 15m
   chart:
     spec:
@@ -16,13 +23,13 @@ spec:
         namespace: flux-system
   install:
     createNamespace: true
-    timeout: 15m
+    timeout: 60m
     remediation:
-      retries: 10
+      retries: 3
   upgrade:
-    timeout: 15m
+    timeout: 60m
     remediation:
-      retries: 10
+      retries: 3
   values:
     defaultPodOptions:
       nodeSelector:
@@ -35,115 +42,139 @@ spec:
     controllers:
       a:
         type: deployment
+        strategy: Recreate
         annotations:
           reloader.stakater.com/auto: 'true'
+        initContainers:
+          # Qwen4-35B-A3B-FP8 ≈ 57 GiB / 33 shards. Resumable; vLLM serves
+          # the local snapshot so first boot does not race the startup probe.
+          model-download:
+            image:
+              repository: python
+              tag: 3.12-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704
+            command: ["/bin/sh", "-c"]
+            args:
+              - |
+                pip install --quiet huggingface_hub
+                python - <<'EOF'
+                from huggingface_hub import snapshot_download
+                snapshot_download(
+                    repo_id="Qwen/Qwen4-35B-A3B-FP8",
+                    local_dir="/models",
+                    max_workers=4,
+                )
+                EOF
+            envFrom:
+              - secretRef:
+                  name: *appname
+            resources:
+              requests:
+                cpu: 100m
+                memory: 512Mi
+              limits:
+                memory: 1Gi
         containers:
           app:
             image:
               repository: vllm/vllm-openai
-              tag:
-                v0.27.1@sha256:0a51ea5b4ae2dc5d81890e5173f54203d2a3ae0cfffe51b8fd2afd4391bfd967
+              # renovate: depName=vllm/vllm-openai
+              # official Qwen4-35B-A3B serving image (recipes.vllm.ai/Qwen/Qwen4-35B-A3B)
+              tag: qwen4@sha256:63a160daa7b2c7eac713d2097c6d84d52d4ccf9a935788acdd610a563d39d286
             command: ["/bin/sh", "-c"]
             args:
               - |
-                vllm serve \
-                    cyankiwi/Qwen3-30B-A3B-Instruct-2507-AWQ-4bit \
-                    --served-model-name classifier \
-                    --max-model-len 16384 \
-                    --max-num-seqs 48 \
-                    --max-num-batched-tokens 12288 \
-                    --gpu-memory-utilization 0.9863 \
-                    --kv-cache-dtype fp8 \
-                    --tensor-parallel-size 1 \
+                vllm serve /models \
+                    --served-model-name qwen4 \
                     --trust-remote-code \
-                    --enable-auto-tool-choice \
-                    --tool-call-parser hermes \
-                    --host 0.0.0.0 \
-                    --port 8000 \
-                    --dtype auto \
+                    --tensor-parallel-size 2 \
+                    --max-model-len auto \
+                    --max-num-seqs 2 \
+                    --gpu-memory-utilization 0.97 \
+                    --kv-cache-dtype fp8 \
+                    --attention-config.indexer_kv_dtype fp8 \
+                    --enable-prefix-caching \
                     --enable-chunked-prefill \
-                    --enable-prefix-caching
-            env: &env
+                    --enable-auto-tool-choice \
+                    --tool-call-parser qwen4 \
+                    --reasoning-parser qwen4 \
+                    --disable-flashinfer-autotune \
+                    --speculative-config '{"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}' \
+                    --host 0.0.0.0 \
+                    --port 8000
+            env:
               - name: TZ
                 value: ${TIMEZONE}
               - name: NVIDIA_VISIBLE_DEVICES
-                value: "GPU-755d8528-c8c7-5fd4-f441-f061368f4547" # 3090 FE (replacement card, hw maint 2026-11-07; previous: GPU-bec81ab7-67a6-cfeb-98d0-dd3f8599e337)
-              - name: VLLM_USE_MODELSCOPE
-                value: "false"
+                value: "GPU-755d8528-c8c7-5fd4-f441-f061368f4547,GPU-6726851a-d64e-09c8-a938-1537593e3106" # 3090 FE + 3090 Zotac
+              - name: VLLM_WORKER_MULTIPROC_METHOD
+                value: spawn
+              - name: VLLM_USE_RUST_FRONTEND
+                value: "1"
+              - name: PYTORCH_CUDA_ALLOC_CONF
+                value: "expandable_segments:True,max_split_size_mb:512"
             envFrom:
               - secretRef:
                   name: *appname
-            probes: &probes
-              liveness: &probe
+            probes:
+              # 57 GiB load from PVC + TP2 torch.compile + MTP graphs on
+              # 3090s: allow up to 20 min. Startup probe owns the slow-boot
+              # window; liveness/readiness are gated on startup success.
+              startup:
                 enabled: true
                 custom: true
                 spec:
                   httpGet:
                     path: /health
                     port: 8000
-                  initialDelaySeconds: 300
+                  periodSeconds: 30
+                  failureThreshold: 40
+                  timeoutSeconds: 10
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: 8000
+                  initialDelaySeconds: 15
                   periodSeconds: 30
                   successThreshold: 1
                   failureThreshold: 5
                   timeoutSeconds: 10
-              readiness: *probe
-            # Requests sized to observed peaks (VictoriaMetrics 17d, all pod
-            # generations): steady RSS ~3.5Gi, startup warmup spikes to
-            # ~9Gi (both classifiers spike at pod creation), pre-2026-08-28
-            # generation ran ~10.5Gi steady. 10Gi request covers current-gen
-            # startup; limit 22Gi retained for safety. If the pre-08-28 model
-            # config ever returns, raise to 12Gi.
-            resources: &resources
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: 8000
+                  initialDelaySeconds: 15
+                  periodSeconds: 15
+                  successThreshold: 1
+                  failureThreshold: 5
+                  timeoutSeconds: 10
+            resources:
+              # GPU-resident FP8 weights ~39.7 GiB (TP2: ~20 GiB/card) + 2 GiB
+              # MTP; ~2-3 GiB/card left for KV/activations — the context cap
+              # comes from that, vLLM logs it with --max-model-len auto.
+              # Host side: 20.5 GiB n-gram table (offloaded by default).
               requests:
-                nvidia.com/gpu: "1"
-                memory: "10Gi"
+                cpu: "4"
+                memory: 40Gi
+                nvidia.com/gpu: "2"
               limits:
-                nvidia.com/gpu: "1"
-                memory: "22Gi"
-      b:
-        type: deployment
-        annotations:
-          reloader.stakater.com/auto: 'true'
-        containers:
-          app:
-            image:
-              repository: vllm/vllm-openai
-              tag:
-                v0.27.1@sha256:0a51ea5b4ae2dc5d81890e5173f54203d2a3ae0cfffe51b8fd2afd4391bfd967
-            command: ["/bin/sh", "-c"]
-            args:
-              - |
-                vllm serve \
-                    cyankiwi/Qwen3-30B-A3B-Instruct-2507-AWQ-4bit \
-                    --served-model-name classifier \
-                    --max-model-len 16384 \
-                    --max-num-seqs 48 \
-                    --max-num-batched-tokens 12288 \
-                    --gpu-memory-utilization 0.9863 \
-                    --kv-cache-dtype fp8 \
-                    --tensor-parallel-size 1 \
-                    --trust-remote-code \
-                    --enable-auto-tool-choice \
-                    --tool-call-parser hermes \
-                    --host 0.0.0.0 \
-                    --port 8000 \
-                    --dtype auto \
-                    --enable-chunked-prefill \
-                    --enable-prefix-caching
-            env:
-              - name: TZ
-                value: ${TIMEZONE}
-              - name: NVIDIA_VISIBLE_DEVICES
-                value: "GPU-6726851a-d64e-09c8-a938-1537593e3106" # 3090 Zotac
-              - name: VLLM_USE_MODELSCOPE
-                value: "false"
-            envFrom:
-              - secretRef:
-                  name: *appname
-            probes: *probes
-            resources: *resources
+                memory: 64Gi
+                nvidia.com/gpu: "2"
 
     persistence:
+      models:
+        enabled: true
+        type: persistentVolumeClaim
+        existingClaim: vllm-models
+        globalMounts:
+          - path: /models
+      # keep mounted: helm owns PVC "vllm-classifier" (20 GiB, AWQ 30B cache).
+      # Dropping this entry would let helm delete the claim on upgrade.
       data:
         enabled: true
         type: persistentVolumeClaim
@@ -183,13 +214,13 @@ spec:
                 port: 8000
                 targetPort: 8000
                 protocol: TCP
-      # Per-replica ClusterIP services for per-REQUEST load balancing via the
-      # LiteLLM router. kube-proxy balances the shared service per TCP
-      # connection; litellm's keep-alive pool pinned essentially all fleet
-      # traffic to one pod (31,289 vs 3 POSTs, 2026-10-02). LiteLLM now lists
-      # vllm-classifier-a and vllm-classifier-b as two deployments of the
-      # `classifier` model. The shared LoadBalancer service stays for external
-      # probe traffic.
+      # Per-replica ClusterIP service for per-REQUEST load balancing via the
+      # LiteLLM router (kube-proxy balances the shared service per TCP
+      # connection; litellm's keep-alive pool pinned fleet traffic to one pod,
+      # 2026-10-02). 2026-12-04: single TP2 controller now — only svc-a
+      # remains; the `classifier` model routes in LiteLLM must be repointed at
+      # `qwen4` before they carry traffic again. The shared LoadBalancer
+      # service stays for external probe traffic.
       svc-a:
         enabled: true
         forceRename: vllm-classifier-a
@@ -206,27 +237,6 @@ spec:
               app.kubernetes.io/name: vllm-classifier
               app.kubernetes.io/instance: vllm-classifier
               app.kubernetes.io/controller: a
-            ports:
-              - name: http
-                port: 8000
-                targetPort: 8000
-                protocol: TCP
-      svc-b:
-        enabled: true
-        forceRename: vllm-classifier-b
-        manifest:
-          apiVersion: v1
-          kind: Service
-          metadata:
-            labels:
-              app.kubernetes.io/name: vllm-classifier
-              app.kubernetes.io/instance: vllm-classifier
-          spec:
-            type: ClusterIP
-            selector:
-              app.kubernetes.io/name: vllm-classifier
-              app.kubernetes.io/instance: vllm-classifier
-              app.kubernetes.io/controller: b
             ports:
               - name: http
                 port: 8000
