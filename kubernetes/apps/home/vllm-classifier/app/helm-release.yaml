@@ -219,9 +219,9 @@ spec:
                 targetPort: 8080
                 protocol: TCP
       # 2026-12-04: single TP deployment now — only svc-a remains; strata
-      # serves on 8080. The LiteLLM `classifier` model entries were retired
-      # with the old pods; `qwen4` routes here (see litellm helm-release).
-      # The shared LoadBalancer service stays for external probe traffic.
+      # serves on 8080. The LiteLLM `classifier` route keeps its name and
+      # now points here (see litellm helm-release). The shared LoadBalancer
+      # service stays for external probe traffic.
       svc-a:
         enabled: true
         forceRename: vllm-classifier-a
