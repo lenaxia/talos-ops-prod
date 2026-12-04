@@ -409,15 +409,14 @@ spec:
                 supports_function_calling: true
                 supports_response_schema: true
                 supports_vision: false
-            # 2026-12-04: `classifier` model entries REMOVED — both vLLM
-            # classifier pods were repurposed (vllm-classifier HelmRelease
-            # now runs strata/llama.cpp serving unsloth Qwen4-35B-A3B
-            # UD-Q4_K_XL across the 2x 3090; see that helm-release). Keeping
-            # the entries would produce constant connection errors, as the
-            # 2026-11-22 ha-assistant incident showed. Callers of
-            # model=classifier must migrate to `qwen4` (or restore the old
-            # release and these entries from git).
-            - model_name: qwen4
+            # 2026-12-04: `classifier` re-pointed at the new backend — both
+            # vLLM classifier pods were repurposed (vllm-classifier
+            # HelmRelease now runs strata/llama.cpp serving unsloth
+            # Qwen4-35B-A3B UD-Q4_K_XL across the 2x 3090; see that
+            # helm-release). Route name kept as `classifier` at operator
+            # direction so existing callers need no changes; single
+            # deployment now, so the old second entry is gone.
+            - model_name: classifier
               litellm_params:
                 model: openai/UD-Q4_K_XL
                 api_base: http://vllm-classifier-a.home.svc.cluster.local:8080/v1
