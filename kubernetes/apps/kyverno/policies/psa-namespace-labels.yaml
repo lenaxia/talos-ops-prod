@@ -28,6 +28,11 @@ spec:
   # that exist before this policy applies — on a rebuild, chart-created
   # namespaces (cilium-secrets etc.) may appear before kyverno is ready;
   # this makes labeling self-healing instead of a one-shot live task.
+  # 2026-12-05: kyverno 1.19 admission requires mutate.targets whenever
+  # mutateExistingOnPolicyUpdate is set (Flux dry-run was rejecting the
+  # policy: "rules[N].mutate.targets has to be specified"). Each rule's
+  # targets mirror its match scope; admission-time match/exclude still
+  # covers namespaces created after the last policy update.
   mutateExistingOnPolicyUpdate: true
   rules:
     - name: enforce-restricted-clean-namespaces
@@ -43,6 +48,25 @@ spec:
                 - kyverno
                 - observability
       mutate:
+        targets:
+          - apiVersion: v1
+            kind: Namespace
+            name: actions-runner-system
+          - apiVersion: v1
+            kind: Namespace
+            name: cert-manager
+          - apiVersion: v1
+            kind: Namespace
+            name: flux-system
+          - apiVersion: v1
+            kind: Namespace
+            name: gokore-ci
+          - apiVersion: v1
+            kind: Namespace
+            name: kyverno
+          - apiVersion: v1
+            kind: Namespace
+            name: observability
         patchStrategicMerge:
           metadata:
             labels:
@@ -58,6 +82,10 @@ spec:
               names:
                 - longhorn-system
       mutate:
+        targets:
+          - apiVersion: v1
+            kind: Namespace
+            name: longhorn-system
         patchStrategicMerge:
           metadata:
             labels:
@@ -65,6 +93,9 @@ spec:
               pod-security.kubernetes.io/audit: privileged
               pod-security.kubernetes.io/warn: privileged
     - name: audit-warn-restricted
+      # targets enumerate the current workload namespaces (the runtime
+      # targets path has no exclude support; match/exclude above still
+      # governs admission). Extend this list when adding namespaces.
       match:
         any:
           - resources:
@@ -87,6 +118,49 @@ spec:
                 - kyverno
                 - observability
       mutate:
+        targets:
+          - apiVersion: v1
+            kind: Namespace
+            name: cilium-secrets
+          - apiVersion: v1
+            kind: Namespace
+            name: databases
+          - apiVersion: v1
+            kind: Namespace
+            name: external-secrets
+          - apiVersion: v1
+            kind: Namespace
+            name: fission
+          - apiVersion: v1
+            kind: Namespace
+            name: home
+          - apiVersion: v1
+            kind: Namespace
+            name: jobhunt
+          - apiVersion: v1
+            kind: Namespace
+            name: llmsafespaces
+          - apiVersion: v1
+            kind: Namespace
+            name: media
+          - apiVersion: v1
+            kind: Namespace
+            name: monitoring
+          - apiVersion: v1
+            kind: Namespace
+            name: networking
+          - apiVersion: v1
+            kind: Namespace
+            name: openkore
+          - apiVersion: v1
+            kind: Namespace
+            name: ragnarok
+          - apiVersion: v1
+            kind: Namespace
+            name: storage
+          - apiVersion: v1
+            kind: Namespace
+            name: utilities
         patchStrategicMerge:
           metadata:
             labels:
