@@ -1,0 +1,188 @@
+---
+# Single-process subgen dispatcher: webhook listener + queue + transcription
+# in ONE container (worker/dispatcher_main.py in ghcr.io/lenaxia/subgen-worker).
+#
+# Replaces the subgen-orchestrator + subgen-worker HelmReleases (both removed:
+# the orchestrator chart never reconciled, and subgen was disabled entirely on
+# 2026-08-21 for "unbounded memory growth thrashing worker-02" — the model
+# load/unload RSS ratchet, fixed upstream in subgen PR #4 via the
+# CPU-resident-model default; see UNLOAD_MODEL_ON_IDLE below).
+#
+# Image requires subgen release >= v0.4.0 (first build containing
+# dispatcher_main.py).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: subgen-dispatcher
+  namespace: media
+spec:
+  releaseName: subgen-dispatcher
+  chart:
+    spec:
+      chart: app-template
+      version: 5.3.0
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  interval: 6m
+  install:
+    timeout: 10m
+  upgrade:
+    timeout: 10m
+  values:
+    defaultPodOptions:
+      nodeSelector:
+        node-role.kubernetes.io/worker: "true"
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        fsGroup: 0
+        fsGroupChangePolicy: OnRootMismatch
+    controllers:
+      main:
+        type: deployment
+        # One replica by design: consistency over throughput. The dispatcher
+        # is idempotent (skip-if-subtitle-exists + queue dedup).
+        replicas: 1
+        strategy: Recreate # never two dispatchers on the queue-state file
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          dispatcher:
+            image:
+              repository: ghcr.io/lenaxia/subgen-worker
+              tag: v0.5.0-cpu # v0.5.0 = glossary-driven translation pipeline (PR #6)
+              pullPolicy: Always
+            command: ["python", "dispatcher_main.py"]
+            env:
+              - name: WHISPER_MODEL
+                value: "medium"
+              - name: TRANSCRIBE_DEVICE
+                value: "cpu"
+              - name: COMPUTE_TYPE
+                value: "auto"
+              # Auto (unset) keeps the model resident on CPU — the fix for the
+              # 2026-08-21 memory-thrash disable. Do not set UNLOAD_MODEL_ON_IDLE=true.
+              - name: LOG_FORMAT
+                value: "json"
+              # Webhook sources (PLEX_TOKEN comes from the SOPS secret)
+              - name: PLEX_ENABLED
+                value: "true"
+              - name: JELLYFIN_ENABLED
+                value: "false" # set true + add JELLYFIN_TOKEN to the secret when wanted
+              - name: PROCESS_ADDED_MEDIA
+                value: "true"
+              - name: PROCESS_MEDIA_ON_PLAY
+                value: "true"
+              # Multi-language subtitles (carried over from the old worker values)
+              - name: TARGET_LANGUAGES
+                value: "eng,zh-tw"
+              - name: TRANSCRIBE_PREFERRED
+                value: "true"
+              # Translation pipeline (subgen >= v0.5.0): glossary-driven LLM
+              # translation through the self-hosted litellm proxy. Model
+              # `default` = local Qwen3.8-Flash-Next — no rpm limits, unlike
+              # the Z.AI/GLM entries (rpm:30 + max_parallel:2), which would
+              # throttle the ~100+ batch calls a single movie translation makes.
+              - name: TRANSLATION_PROVIDER
+                value: "openai"
+              - name: TRANSLATION_BASE_URL
+                value: "http://litellm.home.svc.cluster.local:4000/v1"
+              - name: TRANSLATION_MODEL
+                value: "default"
+              # litellm virtual key, scoped to `default` (litellm spend logs
+              # attribute usage per key). Filled in the subgen-translation
+              # SOPS secret.
+              - name: TRANSLATION_API_KEY
+                valueFrom:
+                  secretKeyRef:
+                    name: subgen-translation
+                    key: TRANSLATION_API_KEY
+              # Optional traditional-Chinese post-conversion for zh-tw (default
+              # true). zh-cn targets are deliberately left Simplified.
+              # - name: TRANSLATION_USE_OPENCC
+              #   value: "true"
+              # Per-language Whisper models (e.g. "zh:large-v3"). Unset on this
+              # CPU worker: a differing override forces an unload+load swap per
+              # job. Set this on a GPU worker alongside DEVICE=cuda.
+              # - name: WHISPER_MODEL_OVERRIDES
+              #   value: "zh:large-v3"
+              # Monitor: periodic rescan = at-least-once delivery even if a
+              # webhook is missed or a job is lost
+              - name: MONITOR
+                value: "true"
+              - name: TRANSCRIBE_FOLDERS
+                value: "/omoikane/media" # TODO: confirm the actual library path on the NAS share
+              - name: SCAN_ON_STARTUP
+                value: "true"
+              - name: MONITOR_INTERVAL
+                value: "3600"
+              # Queue state persists across pod restarts (at-least-once)
+              - name: QUEUE_STATE_PATH
+                value: "/cache/queue-state.json"
+            envFrom:
+              - secretRef:
+                  name: subgen
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: 9000
+                  initialDelaySeconds: 30
+                  periodSeconds: 60
+                  timeoutSeconds: 10
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /ready
+                    port: 9000
+                  initialDelaySeconds: 15
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: 9000
+                  initialDelaySeconds: 10
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 30
+    service:
+      main:
+        type: ClusterIP
+        ports:
+          webhook:
+            port: 9000
+    persistence:
+      omoikane:
+        enabled: true
+        type: nfs
+        server: ${NAS_ADDR}
+        path: /volume1/omoikane
+        globalMounts:
+          - path: /omoikane
+      models:
+        enabled: true
+        type: persistentVolumeClaim
+        accessMode: ReadWriteMany
+        size: 10Gi
+        globalMounts:
+          - path: /models
+      cache:
+        enabled: true
+        type: persistentVolumeClaim
+        accessMode: ReadWriteMany
+        size: 5Gi
+        globalMounts:
+          - path: /cache
