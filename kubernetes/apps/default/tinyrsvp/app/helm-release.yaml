@@ -23,6 +23,12 @@ spec:
       retries: 3
   values:
     defaultPodOptions:
+      # 2026-12-05: Longhorn CSI driver only runs on worker nodes; without
+      # this the RWO PVC pod could land on a control-plane node and hang in
+      # ContainerCreating forever (CSINode <cp> does not contain
+      # driver.longhorn.io).
+      nodeSelector:
+        node-role.kubernetes.io/worker: "true"
       securityContext:
         runAsUser: 568
         runAsGroup: 568

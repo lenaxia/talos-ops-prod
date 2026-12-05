@@ -37,6 +37,29 @@ rules:
   - delete
   - get
 ---
+# 2026-12-05: psa-namespace-labels mutate.targets (kyverno 1.19 requires
+# them with mutateExistingOnPolicyUpdate) — the background controller
+# performs the existing-resource mutation, so it needs update on core
+# Namespace objects. Aggregated into kyverno:aggregated-background-controller
+# via the labels above.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno:update-namespaces
+  labels:
+    app.kubernetes.io/component: background-controller
+    app.kubernetes.io/instance: kyverno
+    app.kubernetes.io/part-of: kyverno
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - namespaces
+  verbs:
+  - get
+  - update
+  - patch
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:

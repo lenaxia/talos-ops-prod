@@ -59,9 +59,13 @@ spec:
               RAG_OPENAI_API_KEY:
                 valueFrom:
                   # Same LiteLLM virtual key LibreChat uses (verified to
-                  # have bge-m3 embeddings access).
+                  # have bge-m3 embeddings access). 2026-12-05 fix: the key
+                  # lives in the ESO/BWS-synced librechat-litellm Secret
+                  # (plan 11), not the sops-managed librechat Secret —
+                  # referencing the latter left ragapi in
+                  # CreateContainerConfigError for 12h.
                   secretKeyRef:
-                    name: librechat
+                    name: librechat-litellm
                     key: THEKAO_AI_API_KEY
               # bge-m3 is not a known OpenAI model — skip client-side
               # tiktoken context-length checking for it.
