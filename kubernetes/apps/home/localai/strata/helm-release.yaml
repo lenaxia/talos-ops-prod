@@ -96,13 +96,22 @@ spec:
                   periodSeconds: 15
                   failureThreshold: 5
             resources:
+              # 2026-12-05 incident: unbounded strata ran at 79-84Gi on the
+              # 125Gi worker-04 for hours, starved the Longhorn
+              # instance-manager → all iSCSI volume frontends dropped →
+              # cluster-wide outage, then global OOM kill. Request raised
+              # 32Gi→80Gi so the scheduler stops overcommitting the node.
               requests:
                 cpu: "8"
-                memory: 32Gi
+                memory: 80Gi
                 nvidia.com/gpu: "2"
               limits:
-                # 2026-11-07: no memory limit — Strata plans from host RAM
-                # (/proc/meminfo); a 64Gi limit killed the load (upstream warns).
+                # Strata plans from host RAM (/proc/meminfo), so keep the
+                # limit close to observed usage (plateau ~80Gi, slow leak).
+                # 64Gi killed the load on 2026-11-07; 90Gi lets normal runs
+                # survive while cgroup-OOM (pod-only, not node) caps runaway
+                # growth. worker-04 budget: 90 strata + ~28 others < 125Gi.
+                memory: 90Gi
                 nvidia.com/gpu: "2"
     persistence:
       models:
