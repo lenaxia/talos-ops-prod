@@ -58,17 +58,26 @@ rules:
     resources: ["pods/exec"]
     verbs: ["create"]
   # openwebui post-cutover hook: its app DB is the real key consumer —
-  # update + restart (secret-mounted env alone is not the app's source)
+  # update + restart (secret-mounted env alone is not the app's source).
+  # 2026-12-05: list/watch added (read-only) — kubectl rollout status
+  # informers list+watch deployments; resourceNames cannot scope
+  # list/watch, so those verbs are unscoped-by-name within home ns.
   - apiGroups: ["apps"]
     resources: ["deployments"]
     resourceNames: ["openwebui"]
     verbs: ["get", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["list", "watch"]
   # app-file consumers (Home Assistant class): replace the key inside the
   # app's .storage file, then restart the workload to reload config
   - apiGroups: ["apps"]
     resources: ["statefulsets"]
     resourceNames: ["home-assistant"]
     verbs: ["get", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["statefulsets"]
+    verbs: ["list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
