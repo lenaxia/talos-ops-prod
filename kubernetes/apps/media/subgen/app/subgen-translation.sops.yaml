@@ -1,0 +1,33 @@
+# yamllint disable
+# litellm virtual key for the subgen translation pipeline.
+# Create the key in the litellm UI (scoped to model `default`, name it
+# subgen-translation) and paste it below:
+#   sops edit-file kubernetes/apps/media/subgen/app/subgen-translation.sops.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+    name: subgen-translation
+    namespace: media
+type: Opaque
+stringData:
+    TRANSLATION_API_KEY: ENC[AES256_GCM,data:llNVs6TP0YXLPa0oGlXLWvSm3D/pOrWyLot02VAHj3M=,iv:2NwHTYUpZe55WenuLzxjORHTlVTdOH5WNW9icCvFpbQ=,tag:ehPdzeTwAkm3hRO21QDkRQ==,type:str]
+sops:
+    kms: []
+    gcp_kms: []
+    azure_kv: []
+    hc_vault: []
+    age:
+        - recipient: age1rr569v9jm7ck70q4wpnspfhdvt4y5m6s604tx0ygs0a65qkt7g4qdszk6k
+          enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSB6SFV0MGcyZkd4MWhCSEFZ
+            S3RwR1NHQWdIVjRaSGd6RVlyL0FhUFV1OGpnCk51RGNyM0p5M29CNWw5QzNGb1BW
+            eUpPT1haYkJ2MDBNZ0lvQ1kxLytCNE0KLS0tIGFmRnNJYlFGZ09tU1IyNk9PQWdq
+            OE1NUGFCVitLak81TlRLV1FEcGxiU1kKDPp/nC1zLNbbKHEuovTZ/0HvARoOT44m
+            v3O5h4XxFUwRIhoekqmp7IokxKAqqJcOk13Wl75A/IBf8DaqOdzSSw==
+            -----END AGE ENCRYPTED FILE-----
+    lastmodified: "2026-12-05T08:16:09Z"
+    mac: ENC[AES256_GCM,data:akBN0e1MX1GXmI5zpwP7wOMPcLzfHK/cGUAQx9GWgVvcj9DcEqLxyJEr5NWlmdJHkJZ0SdxMOn79r2kySPIqx6SMVHuJGq7Axzu+nTWnDuGaMDtSQ1ucgsY2v8nN7M82NAqCMvXXKTz5EOtP8nIhGiPwOggkv/z1SRKyC3Cin/w=,iv:RpaefOS52knrOFbPqbhLbqG4k64wqFUfOzrcC0Jj9Kw=,tag:+Mga+iGJGLW2mf59izoXQw==,type:str]
+    pgp: []
+    encrypted_regex: ^(data|stringData)$
+    version: 3.9.4
