@@ -7,3 +7,4 @@ commonLabels:
 resources:
   - data-pvc.yaml
   - helm-release.yaml
+  - fix-perms.yaml
