@@ -40,6 +40,21 @@ spec:
     controllers:
       fmd-web:
         strategy: Recreate
+        initContainers:
+          fix-perms:
+            # The PVC's /app/data/library arrived root-owned without group
+            # write (volume provisioning) — finalize died on EACCES mkdir.
+            # Guarantee the whole data tree is app-writable on every boot.
+            image:
+              repository: busybox
+              tag: 1.36
+            command:
+              - sh
+              - -c
+              - chown -R 1000:1000 /app/data || true
+            securityContext:
+              runAsUser: 0
+              runAsGroup: 0
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
