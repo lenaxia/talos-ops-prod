@@ -52,7 +52,7 @@ spec:
           dispatcher:
             image:
               repository: ghcr.io/lenaxia/subgen-worker
-              tag: v0.5.0-cpu # v0.5.0 = glossary-driven translation pipeline (PR #6)
+              tag: v0.6.0-cpu # v0.6.0 = translation pipeline (PR #6) + hardsub OCR (PR #7)
               pullPolicy: Always
             command: ["python", "dispatcher_main.py"]
             env:
@@ -78,6 +78,10 @@ spec:
               # Multi-language subtitles (carried over from the old worker values)
               - name: TARGET_LANGUAGES
                 value: "eng,zh-tw"
+              # Burned-in subtitle recovery (v0.6.0): det-only pre-pass
+              # (6s probes) gates the OCR pass; clean videos skip it.
+              - name: HARDSUB_OCR
+                value: "true"
               - name: TRANSCRIBE_PREFERRED
                 value: "true"
               # Translation pipeline (subgen >= v0.5.0): glossary-driven LLM
