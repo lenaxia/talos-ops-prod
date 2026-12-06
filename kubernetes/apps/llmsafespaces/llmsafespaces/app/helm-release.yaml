@@ -112,7 +112,7 @@ spec:
     api:
       replicaCount: 2
       image:
-        tag: "0.44.26"
+        tag: "0.44.27"
       # Memory bump (2026-11-09): the chart default 1Gi limit pins both
       # replicas at the ceiling (~1Gi RSS each); wvb5n OOMKilled 8x in
       # 4.5d, and on 2026-11-09 ~03:19 UTC both replicas + a workspace
@@ -163,7 +163,7 @@ spec:
       replicaCount: 1
       # Same semver-tag policy as api.image.tag above.
       image:
-        tag: "0.44.26"
+        tag: "0.44.27"
       # #1257: fleet resume was linear at the default 1 concurrent
       # reconcile (~8s/workspace). 4 is the product default; plenty for
       # a solo-operator fleet.
@@ -224,7 +224,7 @@ spec:
         # on main and every release tag builds all five.)
         router:
           image:
-            tag: "0.44.26"
+            tag: "0.44.27"
       # ── v0.34.8 render guard (design 0061 §8.1 residual) ───────────────────
       # The v0.34.8 chart hard-FAILS the render when
       # controller.inferenceRelay.enabled=true under rbac.scope=namespace
@@ -340,7 +340,7 @@ spec:
       # release-tag build produces `frontend:<same semver>` alongside the
       # other four images.
       image:
-        tag: "0.44.26"
+        tag: "0.44.27"
       apiBaseUrl: https://api.safespaces.dev/api/v1
       ingress:
         enabled: false
