@@ -139,7 +139,23 @@ jobs:
         run: |
           task init
           cp ./.github/tests/config-${{ matrix.config-files }}.yaml ./config.yaml
-          export BOOTSTRAP_AGE_PUBLIC_KEY=$(sed -n 's/# public key: //gp' age.key)
+          # Strict age-key extraction (the #2947 triage): the sed form fed
+          # a malformed 1959-char value to makejinja's validator on every
+          # bump-PR e2e run since .22 (the .25 roll merged+deployed with
+          # the same red — absorbed as env-caused). The awk takes exactly
+          # the '# public key:' line's key field, and the 62-char shape is
+          # asserted BEFORE envsubst: a malformed extraction fails HERE,
+          # loudly, with the length it got and the offending line — never
+          # as a deep validator crash again.
+          AGE_KEY="$(awk -F': ' '/^# public key:/ {print $2}' age.key | tr -d '\r' | head -n 1)"
+          AGE_RE='^age1[a-z0-9]{58}$'
+          if ! [[ "$AGE_KEY" =~ $AGE_RE ]]; then
+            echo "FATAL: BOOTSTRAP_AGE_PUBLIC_KEY extraction malformed: got ${#AGE_KEY} chars (want 62 matching age1[a-z0-9]{58})" >&2
+            echo "--- age.key public-key line(s):" >&2
+            grep '^# public' age.key >&2 || echo "(no '# public key' line in age.key — keygen output format?)" >&2
+            exit 1
+          fi
+          export BOOTSTRAP_AGE_PUBLIC_KEY="$AGE_KEY"
           envsubst < ./config.yaml | sponge ./config.yaml
 
       - name: Run configure task
