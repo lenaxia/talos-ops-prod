@@ -68,7 +68,16 @@ tasks:
 
   age-keygen:
     desc: Bootstrap the Sops Age key
-    cmd: age-keygen --output {{.SOPS_AGE_KEY_FILE}}
+    # age v1.4.0 (2026-12, the release brew tracks) made the post-quantum
+    # hybrid ML-KEM-768 + X25519 pair the DEFAULT — a 1959-char recipient
+    # this repo's bootstrap validator (age1[a-z0-9]{0,58}) and the sops age
+    # integration do not accept. Generate the CLASSIC X25519 pair
+    # explicitly; the `||` fallback covers age <1.4.0 (no -pq flag — the
+    # classic pair was already its default, so the retry is identical).
+    # Root-caused via #2948's extraction assert (the FATAL printed the
+    # 1959-char line; age-keygen's own stderr showed the binary emitting
+    # it; v1.4.0 reproduced locally: age1... 1959 chars, -pq=false 62).
+    cmd: age-keygen -pq=false --output {{.SOPS_AGE_KEY_FILE}} || age-keygen --output {{.SOPS_AGE_KEY_FILE}}
     status:
       - test -f {{.SOPS_AGE_KEY_FILE}}
     preconditions:
