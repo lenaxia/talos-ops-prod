@@ -179,6 +179,15 @@ spec:
         enabled: true
       agentdDelivery:
         image: ghcr.io/lenaxia/llmsafespaces/agentd@sha256:6bce0bde04c3c598ab0a9777f158b813b54633296b0dc2029edcebeddf327222
+        # #2203 re-soak ACTIVATION (owner GO, 2026-12-07, option a′ — the
+        # strictly-safer substitute for the forceRoll directive): Rolling
+        # rolls the drifted workspaces onto the .28 agentd DRAIN-AWARE
+        # (#761 — busy sessions defer, no in-flight cuts). REVERT to the
+        # OnRefresh default (delete this key) once the fleet has rolled
+        # and the re-soak window opens — the once-only discipline; a
+        # stale Rolling keeps rolling the fleet on every future digest
+        # bump.
+        updatePolicy: Rolling
       # ── Opencode overlay delivery (design 0053 §4.2, MANDATORY) ───────────
       # 0.26.0 strips opencode out of runtimes/base; the controller
       # mounts this digest-pinned image volume at /opencode and the
