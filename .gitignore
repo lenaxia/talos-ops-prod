@@ -49,3 +49,9 @@ kubernetes/apps/home/localai/app/testing/
 .vault-pass
 # ansible vault password (escrow this in Bitwarden)
 .vault-pass
+
+# live cluster credentials — never commit
+kubeconfig
+kubeconfig.*
+talosconfig
+talosconfig.*
