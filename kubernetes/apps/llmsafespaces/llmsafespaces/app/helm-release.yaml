@@ -112,7 +112,7 @@ spec:
     api:
       replicaCount: 2
       image:
-        tag: "0.44.36"
+        tag: "0.44.37"
       # Memory bump (2026-11-09): the chart default 1Gi limit pins both
       # replicas at the ceiling (~1Gi RSS each); wvb5n OOMKilled 8x in
       # 4.5d, and on 2026-11-09 ~03:19 UTC both replicas + a workspace
@@ -163,7 +163,7 @@ spec:
       replicaCount: 1
       # Same semver-tag policy as api.image.tag above.
       image:
-        tag: "0.44.36"
+        tag: "0.44.37"
       # #1257: fleet resume was linear at the default 1 concurrent
       # reconcile (~8s/workspace). 4 is the product default; plenty for
       # a solo-operator fleet.
@@ -178,7 +178,7 @@ spec:
       agentdSidecar:
         enabled: true
       agentdDelivery:
-        image: ghcr.io/lenaxia/llmsafespaces/agentd@sha256:028f16f80e50c1b3d986816f39a9b93ccaf6e68d2d99a118162bc31f9656a039
+        image: ghcr.io/lenaxia/llmsafespaces/agentd@sha256:61c067a0e681d93a4511dbbce125383046801fb3ba86905bee22cc6d8d960f6a
         # #2203 re-soak activation REVERT (the once-only discipline): the
         # Rolling key (ops #2952, the owner's GO on option a′) activated the
         # fleet for the re-soak window (04:12–04:25Z, 3 of 4 active
@@ -204,7 +204,7 @@ spec:
       # binary ⇒ no swap; the #2100 fix rides to workspace pods with this
       # roll). Re-pin to 1.19+ only after the /api/* migration lands.
       opencodeDelivery:
-        image: ghcr.io/lenaxia/llmsafespaces/opencode@sha256:f060b20cf0f1143bea78a5c5e7634e344291b9909b294b967f86be1f10bd7863
+        image: ghcr.io/lenaxia/llmsafespaces/opencode@sha256:a0d11aa10d57e3378e13aa82df22ea320ab4c07dbffb8dca2ded3fd2f7880b3e
       # ── Pi overlay delivery (design 0053 §5.4, MANDATORY from v0.44.15) ──
       # The second-harness pi overlay joins the delivery-pin set; the
       # 0.44.15 chart's render gate requires a digest-pinned pi image
@@ -212,7 +212,7 @@ spec:
       # canonical print — do NOT set binarySHA256* (index annotations).
       # Digest source: release v0.44.36 (Release run 47967676668, merge-pi canonical delivery-pin print) — digest-GET verified 200.
       piDelivery:
-        image: ghcr.io/lenaxia/llmsafespaces/pi@sha256:11f0411c98bcd4376596390df9b44c917d67bfe82fb9a2f8d8476b72fde5b401
+        image: ghcr.io/lenaxia/llmsafespaces/pi@sha256:0b6cab81220ffb439b3d5eedfae4a25b20e390f51631e53b76035ef125c43b9c
       # InferenceRelay router enabled; fleet (cloud VMs) is NOT provisioned.
       # The relay-router Deployment renders in this namespace and the
       # controller's InferenceRelay reconciler starts, but no InferenceRelay
@@ -232,7 +232,7 @@ spec:
         # on main and every release tag builds all five.)
         router:
           image:
-            tag: "0.44.36"
+            tag: "0.44.37"
       # ── v0.34.8 render guard (design 0061 §8.1 residual) ───────────────────
       # The v0.34.8 chart hard-FAILS the render when
       # controller.inferenceRelay.enabled=true under rbac.scope=namespace
@@ -348,7 +348,7 @@ spec:
       # release-tag build produces `frontend:<same semver>` alongside the
       # other four images.
       image:
-        tag: "0.44.36"
+        tag: "0.44.37"
       apiBaseUrl: https://api.safespaces.dev/api/v1
       ingress:
         enabled: false
