@@ -123,7 +123,9 @@ spec:
               - name: MONITOR
                 value: "true"
               - name: TRANSCRIBE_FOLDERS
-                value: "/omoikane/[Movies],/omoikane/[TV Shows],/omoikane/[Anime],/omoikane/[Documentaries],/omoikane/[Kids]" # top-level genre folders on the omoikane share (per jellyfin's library watch); os.walk is recursive
+                # PIPE-separated (the monitor's folder splitter only handles
+                # '|'); comma-separation is broken in v0.6.1's runner.
+                value: "/omoikane/[Movies]|/omoikane/[TV Shows]|/omoikane/[Anime]|/omoikane/[Documentaries]|/omoikane/[Kids]" # top-level genre folders on the omoikane share (per jellyfin's library watch); os.walk is recursive
               - name: SCAN_ON_STARTUP
                 value: "true"
               - name: MONITOR_INTERVAL
