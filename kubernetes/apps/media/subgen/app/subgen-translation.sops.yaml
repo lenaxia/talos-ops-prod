@@ -10,4 +10,19 @@ metadata:
     namespace: media
 type: Opaque
 stringData:
-    TRANSLATION_API_KEY: sk-I4NetG783k5LmkzXB6Gecg
+    TRANSLATION_API_KEY: ENC[AES256_GCM,data:kycus2LGA90X9+mkBQAd+gu8uJXr3RkHrw==,iv:dsYwolYx+LY+3MuKi/hodgpEpHvzrmgBeBGC+15s05c=,tag:uPzgajq2SNM6kvFWS2EMsQ==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBwbjJxMHVUNDBwcVJBc1hZ
+            YVJpcW1Wc1ZvY2FvZWdvekpKdkJDWUpPUWg4CjJWTklWdWxnYVcrYjdmTmlEblk1
+            Mms2SXJmN2xNZWxEYTQrNnBkTzNqV0UKLS0tIFljdWdPclNsMGphdWZ5eXkwODRq
+            NDlOZlpURkdwU2RTODQ1MU9hSjBpSE0KHVcI5O3q96u+gnxcuQ9lNnd43EEEUN7Z
+            1YqFZ+IW0xuWP0j83deQ7UDL7dA6yHjEuKI9E+IY7WCj7eW2LSFS4A==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1sekhdulnnlnlura0ldgv2tc7kynhxnjt864veq5ychczhzvmxvfqf5v0l5
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-12T16:34:19Z"
+    mac: ENC[AES256_GCM,data:aDLAF4fblUVBr9w648znocDvu8y0MTCXAzAe0lGELqsD+i95RGUbjp/X9gSdhYJQtKsnX4YjPcpvmTZMAdzXtLtqqvObNMVf3Iq6E1ynuQnX5DK27fk6hoDpmXCRFtCgRxLir84fDUeDi4qifbS1tL5VEa01pNoVzASaIHn2xAY=,iv:EmjJPyi+QLXwqHB4dZxinKRn3ggSlo40MpuyVLZ0FH8=,tag:YORMcbw0H04yBlsrM5gAeg==,type:str]
+    version: 3.13.3
