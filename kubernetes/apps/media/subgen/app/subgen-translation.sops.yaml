@@ -10,7 +10,7 @@ metadata:
     namespace: media
 type: Opaque
 stringData:
-    TRANSLATION_API_KEY: ENC[AES256_GCM,data:Jrjw97i7D6Gl/KSm51ak/qP/ZH6VeRLy8Q==,iv:CLJBV5rVfS5g8yAcJa/To51nAjmgM859kK66GnNcHfo=,tag:donQ0CDIjHNY/7T5QglcRw==,type:str]
+    TRANSLATION_API_KEY: ENC[AES256_GCM,data:U7sObSqoqk2/jLihhyzqKGDRMoWWE12dNg==,iv:+RnZxLMd9iybOu4pq/uupLESm89Bk77oe9EzRmdq0CE=,tag:R4QP16sxFjJ2/99RoT2Jmw==,type:str]
 sops:
     age:
         - enc: |
@@ -23,6 +23,6 @@ sops:
             -----END AGE ENCRYPTED FILE-----
           recipient: age1sekhdulnnlnlura0ldgv2tc7kynhxnjt864veq5ychczhzvmxvfqf5v0l5
     encrypted_regex: ^(data|stringData)$
-    lastmodified: "2026-12-12T16:47:45Z"
-    mac: ENC[AES256_GCM,data:QxxVFovX+d09JELCaoEnA9y1ZM67hTSscFSseMDFei/2KKsfOF4LgMl6AN+/vSUMxVVIa+GqbosfipR6cuwLEdh0GVDQPLZFxM1vpnE5RaoKucBNnF5pty409+7HuPOSMIACX05B6mLAc7/wF/1bbclNWNvf9rf6+2xgVMHp5N8=,iv:TqwNkOnTxhY4bypmsQcBFYC5c50/QQUM+af0edWRm3s=,tag:9zBHVIB5lVeaPEC0Y1ocpg==,type:str]
+    lastmodified: "2026-12-12T16:50:26Z"
+    mac: ENC[AES256_GCM,data:mG6LZHkzrb0ZerwssxAK31ZyNsKkkLqbkJU5U1YPUvI2aS0AhJLKjFZzPr8TXFHrklopNz13kNSJ6v2snoJXW/s58wai43DgKlCkaV1ootMU6PXUk44gRpAauKaAKceFWVGjF46CtZSjwRj8ANQJp2+84/irSz/3AljsnSuAIWI=,iv:Kffm9pGn5q6NoVVMS2PwvBUlEqOnngXUcLdOVu4uTzc=,tag:NQJJJCUTtRVg7TO/qVDbmw==,type:str]
     version: 3.13.3
