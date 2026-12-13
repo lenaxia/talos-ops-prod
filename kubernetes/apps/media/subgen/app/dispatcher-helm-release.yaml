@@ -52,7 +52,7 @@ spec:
           dispatcher:
             image:
               repository: ghcr.io/lenaxia/subgen-worker
-              tag: v0.6.2-cpu # v0.6.2 = + TRANSCRIBE_FOLDERS comma-separator fix
+              tag: v0.6.3-cpu # v0.6.3 = + liveness watchdog (heartbeat) + language re-probe matcher
               pullPolicy: Always
             command: ["python", "dispatcher_main.py"]
             env:
