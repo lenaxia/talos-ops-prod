@@ -53,7 +53,15 @@ spec:
               - name: MODEL
                 value: IQ3_S
               - name: CONTEXT
-                value: "786432"
+                # 2026-12-13 wedge rollback: 768K is beyond the model's 256K
+                # training (experimental rope scaling) and strata's own init
+                # flagged the 90Gi cgroup as too low for its host-RAM planning
+                # at that KV size ("ERROR: init 250"). Observed behavior:
+                # model loads, /health answers 200, but the FIRST chat
+                # completion hangs indefinitely — litellm's default route
+                # dead 06:15-07:32Z while /health stayed green. 512K is the
+                # last known-good operating point (2026-11-08 benchmark).
+                value: "524288"
               - name: PARALLEL
                 value: "2"
               # model GGUFs are pre-downloaded on the shared PVC — no engine download
