@@ -368,6 +368,12 @@ spec:
                 model: openai/IQ3_S
                 api_base: http://strata.home.svc.cluster.local:8080/v1
                 api_key: local-benchmark
+                # 2026-12-13: strata wedged (TCP open, engine dead) and every
+                # call hung until the CLIENT aborted at 300s. Fail at litellm
+                # instead — slightly below the dispatcher's 300s client
+                # timeout — so hung calls become fast errors (and router
+                # cooldown candidates) rather than silent holds.
+                timeout: 240
               model_info:
                 input_cost_per_token: 0.00001
                 output_cost_per_token: 0.00001
@@ -399,6 +405,9 @@ spec:
                 model: openai/IQ3_S
                 api_base: http://strata.home.svc.cluster.local:8080/v1
                 api_key: local-benchmark
+                # same strata backend as `default` — same hang exposure, same
+                # fail-fast rationale (see `default`, 2026-12-13).
+                timeout: 240
               model_info:
                 input_cost_per_token: 0.00001
                 output_cost_per_token: 0.00001

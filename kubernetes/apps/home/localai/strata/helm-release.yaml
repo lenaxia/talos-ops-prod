@@ -71,29 +71,44 @@ spec:
               - name: STRATA_ROUTE_TAIL_SKIP
                 value: "0"
             probes:
+              # 2026-12-13 incident: strata wedged ~2026-12-12T21:58Z — TCP
+              # listener still open (kernel accepts, nothing serves), so all
+              # three tcpSocket probes passed for 7.5h while every request
+              # through litellm's `default` route hung to its 300s client
+              # timeout. Engine is llama.cpp-based: /health is the app-level
+              # probe (503 while loading, 200 when ready) and detects a
+              # wedged event loop that a TCP dial cannot. 5s timeout: a
+              # healthy server answers /health from its HTTP thread pool
+              # even mid-generation; 3 consecutive liveness failures = dead.
               startup:
                 enabled: true
                 custom: true
                 spec:
-                  tcpSocket:
+                  httpGet:
+                    path: /health
                     port: 8080
                   periodSeconds: 30
+                  timeoutSeconds: 5
                   failureThreshold: 40
               liveness:
                 enabled: true
                 custom: true
                 spec:
-                  tcpSocket:
+                  httpGet:
+                    path: /health
                     port: 8080
                   periodSeconds: 30
+                  timeoutSeconds: 5
                   failureThreshold: 6
               readiness:
                 enabled: true
                 custom: true
                 spec:
-                  tcpSocket:
+                  httpGet:
+                    path: /health
                     port: 8080
                   periodSeconds: 15
+                  timeoutSeconds: 5
                   failureThreshold: 5
             resources:
               # 2026-12-05 incident: unbounded strata ran at 79-84Gi on the
