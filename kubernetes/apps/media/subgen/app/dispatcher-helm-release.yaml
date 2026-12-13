@@ -19,12 +19,11 @@ spec:
   releaseName: subgen-dispatcher
   # 2026-12-13: disabled — strata (its translation backend) is unstable
   # tonight (768K rope-scaling wedge → context rolled back to 512K) and the
-  # queue burned every task's attempts during the outage. Suspended + scaled
-  # to zero so nothing processes while the backend settles. Re-enable:
-  # suspend: false + replicas: 1 — the queue state on the /cache PVC
-  # (at-least-once) resumes exactly where it stopped; the permanently
-  # failed tasks need a re-trigger (Plex play / POST /batch).
-  suspend: true
+  # queue burned every task's attempts during the outage. Scaled to zero
+  # (replicas: 0 below — NOT spec.suspend, which would stop flux from
+  # applying the scale-down). Re-enable: replicas: 1 — the queue state on
+  # the /cache PVC (at-least-once) resumes where it stopped; the
+  # permanently failed tasks need a re-trigger (Plex play / POST /batch).
   chart:
     spec:
       chart: app-template
