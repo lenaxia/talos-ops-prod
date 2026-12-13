@@ -63,7 +63,7 @@ spec:
           dispatcher:
             image:
               repository: ghcr.io/lenaxia/subgen-worker
-              tag: v0.6.4-cpu # v0.6.4 = + heartbeat touch per translation batch (watchdog false-positive fix)
+              tag: v0.6.5-cpu # v0.6.5 = + requeue observability (retry-path reasons logged)
               pullPolicy: Always
             command: ["python", "dispatcher_main.py"]
             env:
