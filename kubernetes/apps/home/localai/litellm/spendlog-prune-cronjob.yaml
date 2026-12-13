@@ -1,0 +1,81 @@
+---
+# Prompt-body retention for LiteLLM_SpendLogs (2026-12-13).
+#
+# general_settings.store_prompts_in_spend_logs makes the proxy write the
+# full request body (prompts) and response into the proxy_server_request /
+# messages / response columns of LiteLLM_SpendLogs. That content is
+# sensitive and bulky (the llmsafespaces agentic traffic alone is ~800
+# rows/hour with 100k+ token prompts), so this daily CronJob blanks ONLY
+# those three columns on rows older than 7 days. Every other column —
+# request_id, call_type, api_key, model, tokens, requester_ip_address,
+# status, timings — is left untouched: long-retained request metadata with
+# short-retained prompt bodies.
+#
+# Plain VACUUM (ANALYZE) afterwards marks the freed TOAST space for reuse;
+# VACUUM FULL is intentionally avoided (exclusive table lock).
+#
+# FLUX SUBSTITUTION WARNING (same class as the librechat db-init job):
+# post-build envsubst in strict mode scans the ENTIRE manifest text — never
+# write dollar-brace tokens, bare shell variable references, or
+# dollar-quoted SQL tags in this file. Credentials ride in via the standard
+# PG* env vars (psql reads them natively) sourced from the SOPS `litellm`
+# secret, and the heredoc is single-quoted so nothing expands.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: litellm-spendlog-prune
+  namespace: home
+spec:
+  schedule: "23 3 * * *" # daily 03:23 — off the key-rotator's 2nd-of-month 04:00 slot
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 4
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        spec:
+          restartPolicy: Never
+          nodeSelector:
+            node-role.kubernetes.io/worker: "true"
+          containers:
+            - name: prune
+              image: ghcr.io/cloudnative-pg/postgresql:18.6
+              env:
+                - name: PGHOST
+                  value: defaultpg-rw.databases.svc.cluster.local
+                - name: PGPORT
+                  value: "5432"
+                - name: PGDATABASE
+                  value: litellm
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: litellm
+                      key: INIT_POSTGRES_USER
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: litellm
+                      key: INIT_POSTGRES_PASS
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  set -euo pipefail
+                  psql -v ON_ERROR_STOP=1 <<'SQL'
+                  UPDATE "LiteLLM_SpendLogs"
+                  SET messages = '{}',
+                      response = '{}',
+                      "proxy_server_request" = '{}'
+                  WHERE "startTime" < now() - interval '7 days'
+                    AND (
+                         (messages IS NOT NULL AND messages::text <> '{}')
+                      OR (response IS NOT NULL AND response::text <> '{}')
+                      OR ("proxy_server_request" IS NOT NULL
+                          AND "proxy_server_request"::text <> '{}')
+                    );
+                  VACUUM (ANALYZE) "LiteLLM_SpendLogs";
+                  SQL
+                  echo "spendlog-prune: prompt bodies older than 7 days blanked, metadata retained"

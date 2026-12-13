@@ -303,6 +303,19 @@ spec:
               disable_spend_logs: False
               disable_error_logs: False
 
+              # Request-body logging (2026-12-13): store the full HTTP
+              # request body (prompts) and the response in
+              # LiteLLM_SpendLogs — the proxy_server_request / messages /
+              # response columns. Per-string length is capped by litellm's
+              # MAX_STRING_LENGTH_PROMPT_IN_DB truncation safeguard, so a
+              # 200k-token context lands truncated, not raw.
+              # Retention model (enforced by the litellm-spendlog-prune
+              # CronJob in this directory): prompt/response bodies are
+              # blanked on rows older than 7 days; all other columns
+              # (request_id, api_key, model, tokens, requester_ip_address,
+              # status, timings) are retained indefinitely.
+              store_prompts_in_spend_logs: True
+
             # MCP Gateway: register hass-mcp (running as a sibling pod with
             # supergateway exposing SSE). LiteLLM reads tools from this server
             # and re-exposes them via its own /mcp endpoint and via the
