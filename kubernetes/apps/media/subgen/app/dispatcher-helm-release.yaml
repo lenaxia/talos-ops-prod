@@ -52,7 +52,7 @@ spec:
           dispatcher:
             image:
               repository: ghcr.io/lenaxia/subgen-worker
-              tag: v0.6.3-cpu # v0.6.3 = + liveness watchdog (heartbeat) + language re-probe matcher
+              tag: v0.6.4-cpu # v0.6.4 = + heartbeat touch per translation batch (watchdog false-positive fix)
               pullPolicy: Always
             command: ["python", "dispatcher_main.py"]
             env:
