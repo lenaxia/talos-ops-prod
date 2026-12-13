@@ -52,6 +52,13 @@ spec:
           # (post-strata-recovery DNS/conn state) that also starved the
           # in-process watchdog; manual pod roll to recover the queue.
           subgen.io/restarted-at: "2026-12-13T06:47:00Z"
+        # NOTE: the annotations above land on the DEPLOYMENT object in
+        # app-template 5.x — pod-template changes must go under `pod:`.
+        pod:
+          annotations:
+            # bump to force a dispatcher pod roll (Recreate kills the
+            # wedged worker; queue state on /cache survives).
+            subgen.io/restarted-at: "2026-12-13T06:56:00Z"
         containers:
           dispatcher:
             image:
