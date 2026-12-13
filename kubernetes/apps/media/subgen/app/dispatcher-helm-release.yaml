@@ -17,6 +17,14 @@ metadata:
   namespace: media
 spec:
   releaseName: subgen-dispatcher
+  # 2026-12-13: disabled — strata (its translation backend) is unstable
+  # tonight (768K rope-scaling wedge → context rolled back to 512K) and the
+  # queue burned every task's attempts during the outage. Suspended + scaled
+  # to zero so nothing processes while the backend settles. Re-enable:
+  # suspend: false + replicas: 1 — the queue state on the /cache PVC
+  # (at-least-once) resumes exactly where it stopped; the permanently
+  # failed tasks need a re-trigger (Plex play / POST /batch).
+  suspend: true
   chart:
     spec:
       chart: app-template
@@ -44,7 +52,7 @@ spec:
         type: deployment
         # One replica by design: consistency over throughput. The dispatcher
         # is idempotent (skip-if-subtitle-exists + queue dedup).
-        replicas: 1
+        replicas: 0 # disabled 2026-12-13 (see spec.suspend) — 1 on re-enable
         strategy: Recreate # never two dispatchers on the queue-state file
         annotations:
           reloader.stakater.com/auto: "true"
