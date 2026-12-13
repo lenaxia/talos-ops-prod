@@ -70,7 +70,7 @@ spec:
           dispatcher:
             image:
               repository: ghcr.io/lenaxia/subgen-worker
-              tag: v0.6.5-cpu # v0.6.5 = + requeue observability (retry-path reasons logged)
+              tag: v0.6.6-cpu # v0.6.6 = + chunked translation w/ overlapping context + token auto-sizing
               pullPolicy: Always
             command: ["python", "dispatcher_main.py"]
             env:
@@ -96,6 +96,15 @@ spec:
               # Multi-language subtitles (carried over from the old worker values)
               - name: TARGET_LANGUAGES
                 value: "eng,zh-tw"
+              # Chunked translation sizing (v0.6.6): the whole prompt
+              # (system + glossary + overlap context + targets + expected
+              # translation) must fit this budget — windows split and overlap
+              # context trims automatically. Strata serves 512K of context;
+              # 32K keeps prompts tight and far from the long tail.
+              - name: TRANSLATION_MAX_CONTEXT_TOKENS
+                value: "32768"
+              - name: TRANSLATION_OVERLAP_SEGMENTS
+                value: "2"
               # Burned-in subtitle recovery (v0.6.0): det-only pre-pass
               # (6s probes) gates the OCR pass; clean videos skip it.
               - name: HARDSUB_OCR
