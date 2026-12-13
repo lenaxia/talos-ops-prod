@@ -48,6 +48,10 @@ spec:
         strategy: Recreate # never two dispatchers on the queue-state file
         annotations:
           reloader.stakater.com/auto: "true"
+          # 2026-12-13: worker thread wedged >30min in an untimed socket op
+          # (post-strata-recovery DNS/conn state) that also starved the
+          # in-process watchdog; manual pod roll to recover the queue.
+          subgen.io/restarted-at: "2026-12-13T06:47:00Z"
         containers:
           dispatcher:
             image:
