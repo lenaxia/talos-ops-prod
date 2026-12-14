@@ -186,6 +186,24 @@ spec:
           annotations:
             summary: "litellm keys not rotated in >40d (policy: 30d)"
             description: "kubectl -n flux-system create job --from=cronjob/litellm-key-rotator rotator-manual"
+        - alert: LitellmAuthFailureBurst
+          # 2026-12-14 incident follow-up: after the leaked-key rotation,
+          # external IPs replayed dead keys against ai.thekao.cloud/v1 for
+          # hours (~250 auth exceptions over 2.5h from 9 IPs — GET /v1/models
+          # key-validation loops + POST /v1/chat/completions spend attempts).
+          # All 401, rotation held — but nothing alerted. Sustained 401s on
+          # the litellm ingress mean leaked keys are being replayed: pull
+          # offenders from traefik access logs (ClientHost) and block at the
+          # edge. If an IN-CLUSTER consumer shows up here instead, it missed
+          # the rotation — check flux-system/litellm-key-rotator-state.
+          expr: sum(increase(traefik_service_requests_total{service=~".*litellm.*",code="401"}[15m])) > 20
+          for: 5m
+          labels:
+            severity: warning
+            component: security
+          annotations:
+            summary: "litellm ingress 401 burst — dead-key replay of leaked keys"
+            description: "Identify ClientHost in traefik access logs and block at Cloudflare WAF; verify no valid-key consumer regressed (flux-system/litellm-key-rotator-state)."
         - alert: NamespaceWithoutPodsLong
           # cheap generic canary: critical namespaces that went silent
           expr: sum(kube_pod_status_phase{namespace=~"networking|databases|utilities|storage",phase="Running"}) by (namespace) < 1

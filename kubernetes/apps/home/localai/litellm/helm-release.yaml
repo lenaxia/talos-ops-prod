@@ -322,6 +322,23 @@ spec:
             # `tools: [{type: mcp, server_url: litellm_proxy}]` flow on
             # /v1/chat/completions and /v1/responses.
             #
+            # 2026-12-14 incident follow-up: all four servers previously ran
+            # allow_all_keys: true. Under that setting /mcp accepts ANY bearer
+            # string — verified live post-rotation: a garbage token got a 200
+            # tool listing on the PUBLIC ai.thekao.cloud route, including
+            # /mcp/hass/mcp (home control; supergateway upstream has no inbound
+            # auth, so litellm is the only gate) and /mcp/fireflyiii/mcp
+            # (litellm injects its own server-side PAT). Key rotation does NOT
+            # gate /mcp while allow_all_keys is true, so the leaked-key
+            # rotation left this route fully open. All four now require a real
+            # virtual key (litellm default is false); per-key MCP scoping goes
+            # via object_permission.mcp_servers / access groups.
+            # OPERATOR FOLLOW-UP: the llmsafespaces workspace-injected MCP key
+            # is DEAD post-rotation (401 token_not_found_in_db on /v1/models) —
+            # it only worked via this bypass. Re-issue a fresh key, grant it
+            # kubernetes+opengist MCP access, and re-render workspace mcp.json;
+            # grant open-webui's key hass access to keep the HA tool flow.
+            #
             # supergateway has no inbound auth (verified) so no auth_type/value.
             # Security model: in-cluster ClusterIP only, LiteLLM is the only
             # documented client.
@@ -330,7 +347,7 @@ spec:
                 url: http://hass-mcp.home.svc.cluster.local:8000/mcp
                 transport: http
                 description: Home Assistant control via voska/hass-mcp
-                allow_all_keys: true
+                allow_all_keys: false # 2026-12-14: was true — open to any bearer via public /mcp
               # opengist-mcp used to be registered as streamable-http
               # (9bb98235) while the image's CMD still ran supergateway's
               # legacy stdio→SSE gateway: /mcp 404'd, LiteLLM failed
@@ -345,7 +362,7 @@ spec:
                 url: http://opengist-mcp.home.svc.cluster.local:8000/mcp
                 transport: http
                 description: Opengist CRUD via lenaxia/opengist-mcp
-                allow_all_keys: true
+                allow_all_keys: false # 2026-12-14: was true — open to any bearer via public /mcp
               # Firefly III MCP (daften/fireflyiii-mcp) in HTTP PAT-only mode:
               # every request needs a Firefly III Personal Access Token as the
               # Bearer. auth_value os.environ/ refs are resolved by the proxy's
@@ -356,7 +373,7 @@ spec:
                 url: http://fireflyiii-mcp.utilities.svc.cluster.local:3000/mcp
                 transport: http
                 description: Firefly III finance tools via daften/fireflyiii-mcp
-                allow_all_keys: true
+                allow_all_keys: false # 2026-12-14: was true — open to any bearer via public /mcp
                 auth_type: bearer_token
                 auth_value: os.environ/FIREFLY_MCP_PAT
               # Read-only Kubernetes inspection (Flux159/mcp-server-kubernetes).
@@ -367,7 +384,7 @@ spec:
                 url: http://kubernetes-mcp.utilities.svc.cluster.local:3000/mcp
                 transport: http
                 description: Read-only Kubernetes cluster inspection (get, describe, logs)
-                allow_all_keys: true
+                allow_all_keys: false # 2026-12-14: was true — open to any bearer via public /mcp
 
 
             model_list:
