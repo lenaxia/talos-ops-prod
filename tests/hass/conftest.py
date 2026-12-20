@@ -27,10 +27,13 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 PACKAGES_DIR = Path(__file__).parents[2] / "kubernetes/apps/home/home-assistant/app/config/packages"
 
-# Entity IDs as deployed (keep in sync with the package under test)
+# Entity IDs as deployed (keep in sync with the package under test).
+# Bed presence is the ESP32 pressure strip `master_bedroom_bed_presence`
+# (added 2026-12-20): Mike = left pad, Serena = right pad. These two constants
+# used to name the retired Withings mats.
 PIR = "binary_sensor.motion_sensor_gen2_motion_detection"
-SERENA_MAT = "binary_sensor.master_bedroom_serenawithings_in_bed"
-MIKE_MAT = "binary_sensor.master_bedroom_mikewithings_in_bed"
+SERENA_MAT = "binary_sensor.master_bedroom_bed_presence_bed_occupied_right"
+MIKE_MAT = "binary_sensor.master_bedroom_bed_presence_bed_occupied_left"
 MAIN_LIGHTS = "light.master_bedroom_lights"
 BLINDS = "cover.master_blinds"
 AUTO_TOGGLE = "input_boolean.master_bed_nightlight_auto"

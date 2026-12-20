@@ -22,8 +22,8 @@
 #     "after 21:00" alone would NOT match after midnight, hence the OR.
 #   - Contiguity window: edit the trigger's "for" and the 1200s in the
 #     template condition (keep them equal).
-#   - To also key on Mike's mat: add a second trigger for
-#     binary_sensor.master_bedroom_mikewithings_in_bed.
+#   - To also key on Mike's side: add a second trigger for
+#     binary_sensor.master_bedroom_bed_presence_bed_occupied_left.
 # =============================================================================
 
 bedroom_blinds:
@@ -36,7 +36,7 @@ bedroom_blinds:
         been in bed continuously for 20 minutes.
       triggers:
         - trigger: state
-          entity_id: binary_sensor.master_bedroom_serenawithings_in_bed
+          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
           to: "on"
           for: "00:20:00"
         # re-arm: bed path's 20-min trigger fired once, before the window
@@ -54,8 +54,8 @@ bedroom_blinds:
         # guards the 21:00 re-arm against a <20-min-in-bed bedtime.
         - condition: template
           value_template: >
-            {{ is_state('binary_sensor.master_bedroom_serenawithings_in_bed', 'on')
-               and (now() - states.binary_sensor.master_bedroom_serenawithings_in_bed.last_changed)
+            {{ is_state('binary_sensor.master_bedroom_bed_presence_bed_occupied_right', 'on')
+               and (now() - states.binary_sensor.master_bedroom_bed_presence_bed_occupied_right.last_changed)
                    .total_seconds() >= 1200 }}
         - condition: not
           conditions:
