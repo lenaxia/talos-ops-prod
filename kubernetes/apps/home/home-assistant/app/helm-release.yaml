@@ -92,35 +92,45 @@ spec:
             probes:
               # Startup first: HA needs 60-120s (Postgres pool, Z-Wave,
               # ESPHome, HACS) before it answers HTTP. Liveness/readiness are
-              # blocked until this passes, so a slow cold start can never
-              # become a restart loop. /api/ is HA's unauthenticated health
+              # blocked until this passes, so a slow cold start can never turn
+              # into a restart loop. /api/ is HA's unauthenticated health
               # endpoint ({"message": "API running."}).
+              # custom + explicit httpGet, matching immich/seerr/guacamole:
+              # the shorthand `path:`/`port:` form defaults the probe type to
+              # TCP in app-template 5.x and silently drops the path, which
+              # would only prove the socket is listening.
               startup:
                 enabled: true
-                path: /api/
-                port: http
+                custom: true
                 spec:
+                  httpGet:
+                    path: /api/
+                    port: 8123
                   periodSeconds: 5
                   timeoutSeconds: 5
                   failureThreshold: 60  # 5 minutes of boot room
               readiness:
                 enabled: true
-                path: /api/
-                port: http
+                custom: true
                 spec:
+                  httpGet:
+                    path: /api/
+                    port: 8123
                   periodSeconds: 30
                   timeoutSeconds: 10
                   failureThreshold: 3
               liveness:
                 enabled: true
-                path: /api/
-                port: http
+                custom: true
                 spec:
+                  httpGet:
+                    path: /api/
+                    port: 8123
                   periodSeconds: 30
                   timeoutSeconds: 10
                   # 10 consecutive failures = 5 minutes unresponsive before a
-                  # restart, which is well past the ~30-60s a config reload
-                  # blips the API for.
+                  # restart, well past the ~30-60s a config reload blips the
+                  # API for.
                   failureThreshold: 10
           code-server:
             image:
