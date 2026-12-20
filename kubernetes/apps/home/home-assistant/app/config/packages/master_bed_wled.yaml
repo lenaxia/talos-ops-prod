@@ -1,55 +1,80 @@
 # =============================================================================
-# Master bed WLED ambient package — on at sunset, off when Serena settles
+# Master bed WLED ambient package — motion-lit at night, off once someone
+# settles
 # =============================================================================
 # Controls the WLED strip behind the bed as ONE light
 # (light.master_bedroom_wled_master_bed_main — the master entity covers every
 # segment, including segment_4, which the nightlight package does not know
 # about yet). Two owners exist for this hardware:
-#   - this package: ambient evening light with a bedtime off
-#   - master_bed_nightlight.yaml: motion-driven per-segment path lighting
+#   - this package: ambient lighting, presence-driven
+#   - master_bed_nightlight.yaml: motion-driven PER-SEGMENT path lighting
 # They would fight each other, so everything here is gated on
 # input_boolean.master_bed_nightlight_auto being OFF (its shipped default).
 # Enable the nightlight and this package stands down automatically.
 #
-# ON : at sunset, 30% warm amber [255,160,0] — the nightlight's evening
-#      palette, so the room reads consistently either way. Fires regardless
-#      of bed state; add a bed condition here if sunset should stay dark
-#      when Serena is already in bed.
-# OFF: mirrors bedroom_blinds.yaml exactly — right pad (Serena) occupied for
-#      a CONTIGUOUS 20 minutes inside the 21:00-07:00 window, plus the 21:00
-#      re-arm that re-checks the same contiguity (why: an in-bed "for"
-#      trigger fires ONCE per continuous on-period, so a bedtime that
-#      completes its timer before 21:00 would otherwise never turn the
-#      lights off that night). Keep the trigger's "for" and the 1200s
-#      template constant equal, same as the blinds.
+# ON : motion in the room during the dark hours (after sunset, before
+#      sunrise) while the BED IS EMPTY — both pads have been off >= 15 s or
+#      read unavailable/unknown (a dead pad counts as empty here: ambient
+#      light must never be stuck off when someone is actually moving around;
+#      the PIR under-covers problem means a sleeping person rarely fires
+#      motion anyway). Soft glow: 20% orange-yellow [255,170,50].
+#      NOTE the literal spec: if ONE partner is in bed and the other is up,
+#      the bed is not empty and these lights stay off — the nightlight
+#      (per-side segments) is the answer for that case.
+# OFF: the FIRST person to have been in bed CONTINUOUSLY for 20 minutes —
+#      either pad, whichever settles first. No time window: these lights can
+#      only be on if this package turned them on, so the off trigger is a
+#      no-op outside its own on-period (the "not off" guard). A pad that
+#      flaps resets its 20-minute timer (the "for" requires continuous on).
+#      An unavailable pad never fires it — a dead sensor leaves the lights
+#      on rather than going dark (deliberate asymmetry with the nightlight).
 #
-# Sensor semantics: ESP32 pressure strip `master_bedroom_bed_presence`, right
-# pad = Serena (see master_bed_nightlight.yaml for the full debounce model).
-# Note the asymmetry with the nightlight: lights-on automation treats
-# unavailable/unknown as "out of bed" (never leave a walker in the dark),
-# while this OFF automation requires a confirmed 'on' — an unavailable pad
-# never turns the ambient lights off (they stay until sunrise/morning
-# routines, and HomeAssistantDatabaseDisconnected-style sensor loss is
-# visible in the UI).
+# Sensor semantics: ESP32 pressure strip `master_bedroom_bed_presence`, left
+# pad = Mike, right pad = Serena (full debounce model in
+# master_bed_nightlight.yaml). Motion source: the room PIR the nightlight
+# uses.
 # =============================================================================
 
 master_bed_wled:
 
   automation:
     # -------------------------------------------------------------------------
-    - id: master_bed_wled_on_sunset
-      alias: "MASTER BED: WLED ambient on at sunset"
+    - id: master_bed_wled_on_motion_empty_bed
+      alias: "MASTER BED: WLED on — motion in the dark, bed empty"
       description: >
-        Sunset: turn the whole bed WLED strip on as ambient light (30% warm
-        amber, the nightlight's evening palette).
+        Motion in the master bedroom after sunset while nobody is in bed:
+        soft orange-yellow glow on the whole strip.
       triggers:
-        - trigger: sun
-          event: sunset
+        - trigger: state
+          entity_id: binary_sensor.motion_sensor_gen2_motion_detection
+          to: "on"
       conditions:
         # the motion-driven nightlight owns the strip when enabled
         - condition: state
           entity_id: input_boolean.master_bed_nightlight_auto
           state: "off"
+        # dark hours: after sunset AND before sunrise (a single sun
+        # condition — HA only OR-wraps the midnight span inside one)
+        - condition: sun
+          after: sunset
+          before: sunrise
+        # bed empty: each pad off for >= 15 s (roll-over debounce, same
+        # constant as the nightlight) or unavailable/unknown
+        - condition: template
+          value_template: >
+            {% set side_debounce = 15 %}
+            {% set ns = namespace(empty=true) %}
+            {% for pad in [
+                 'binary_sensor.master_bedroom_bed_presence_bed_occupied_left',
+                 'binary_sensor.master_bedroom_bed_presence_bed_occupied_right'] %}
+              {% set mat = states[pad] %}
+              {% if mat.state == 'on'
+                  or (mat.state == 'off'
+                      and (now() - mat.last_changed).total_seconds() < side_debounce) %}
+                {% set ns.empty = false %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.empty }}
         - condition: not
           conditions:
             - condition: state
@@ -60,44 +85,34 @@ master_bed_wled:
           target:
             entity_id: light.master_bedroom_wled_master_bed_main
           data:
-            brightness_pct: 30
-            rgb_color: [255, 160, 0]
+            brightness_pct: 20
+            rgb_color: [255, 170, 50]
       mode: single
 
     # -------------------------------------------------------------------------
-    - id: master_bed_wled_off_serena_in_bed
-      alias: "MASTER BED: WLED off when Serena in bed 20m (after 9pm)"
+    - id: master_bed_wled_off_first_person_settled
+      alias: "MASTER BED: WLED off — first person in bed 20m"
       description: >
-        After 9pm (or overnight), turn the bed WLED strip off once Serena
-        (right pad) has been in bed continuously for 20 minutes — the same
-        trigger set, window and contiguity guard as the master blinds.
+        Whichever pad (Mike or Serena) reads occupied continuously for 20
+        minutes first turns the strip off. No time window: the lights can
+        only be on if the on-automation lit them, so this is a no-op
+        otherwise.
       triggers:
         - trigger: state
           entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
           to: "on"
           for: "00:20:00"
-        # re-arm: the bed path's 20-min trigger fired once, before the window
-        - trigger: time
-          at: "21:00:00"
+          id: serena_settled
+        - trigger: state
+          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_left
+          to: "on"
+          for: "00:20:00"
+          id: mike_settled
       conditions:
         # the motion-driven nightlight owns the strip when enabled
         - condition: state
           entity_id: input_boolean.master_bed_nightlight_auto
           state: "off"
-        - condition: or
-          conditions:
-            - condition: time
-              after: "21:00:00"
-            - condition: time
-              before: "07:00:00"
-        # contiguity check: pad on and last state change >= 20 min ago.
-        # Trivially true when the state trigger fires (timer just elapsed);
-        # guards the 21:00 re-arm against a <20-min-in-bed bedtime.
-        - condition: template
-          value_template: >
-            {{ is_state('binary_sensor.master_bedroom_bed_presence_bed_occupied_right', 'on')
-               and (now() - states.binary_sensor.master_bedroom_bed_presence_bed_occupied_right.last_changed)
-                   .total_seconds() >= 1200 }}
         - condition: not
           conditions:
             - condition: state
