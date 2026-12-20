@@ -239,21 +239,11 @@ spec:
         # persistentVolumeClaimRetentionPolicy whenDeleted/whenScaled: Retain,
         # so a pruned HelmRelease cannot delete the config PVC.
         # -------------------------------------------------------------------
-        - alert: HomeAssistantNotReady
-          expr: sum(kube_pod_container_status_ready{namespace="home",pod=~"home-assistant-.*",container="main"}
-            == 1) < 1
-          for: 5m
-          labels:
-            severity: critical
-            component: home-automation
-          annotations:
-            summary: "Home Assistant not Ready for 5m — automations, voice and both phones' push alerts are down"
-            description: >-
-              Readiness is an unauthenticated httpGet on /robots.txt:8123 (HA
-              2026.9.4 has no /api/health and /api/ needs a token), so NotReady
-              means HA's HTTP server is not answering at all. Check:
-              kubectl -n home logs home-assistant-0 -c main --tail=200 —
-              config-reload and recorder-setup errors land at the tail.
+        # NOTE: no HomeAssistantNotReady probe alert. HA runs probe-less
+        # (see helm-release.yaml): with no readiness gate, kube_pod_container_
+        # status_ready is meaningless, and the outage class it covered is
+        # covered by HomeAssistantDatabaseDisconnected below plus the generic
+        # KubePodNotReady / restart alerts.
         - alert: HomeAssistantOOMKilled
           expr: kube_pod_container_status_last_terminated_reason{namespace="home",pod=~"home-assistant-.*",container="main",reason="OOMKilled"} == 1
           for: 0m

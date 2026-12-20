@@ -100,59 +100,19 @@ spec:
               # silent.
               limits:
                 memory: 2Gi
-            probes:
-              # Measured on the live instance (HA 2026.9.4, ghcr.io/lenaxia):
-              #   /api/        -> 401  (requires a bearer token - NOT usable)
-              #   /api/health  -> 404  (this build exposes no health view)
-              #   /            -> 200  (frontend shell, heavy-ish)
-              #   /robots.txt  -> 200, 25 bytes, unauthenticated  <- used here
-              # Startup first: HA needs 60-120s (Postgres pool, Z-Wave,
-              # ESPHome, HACS) before the HTTP server answers at all, and a
-              # cold start on a node without the image cached plus unhappy LAN
-              # devices measured >5 min here. Liveness/readiness are blocked
-              # until startup passes, so a slow boot can never become a restart
-              # loop.
-              # custom + explicit httpGet, matching immich/seerr/guacamole:
-              # the shorthand `path:`/`port:` form defaults the probe type to
-              # TCP in app-template 5.x and silently drops the path, which
-              # would only prove the socket is listening.
-              # Honest scope: these probes prove HA's HTTP server is serving,
-              # not that the automation engine finished setting up - HA
-              # exposes no unauthenticated readiness endpoint in this version.
-              # HomeAssistantNotReady in alerts/vmrule.yaml is the pager.
-              startup:
-                enabled: true
-                custom: true
-                spec:
-                  httpGet:
-                    path: /robots.txt
-                    port: 8123
-                  periodSeconds: 5
-                  timeoutSeconds: 5
-                  failureThreshold: 120  # 10 minutes of boot room
-              readiness:
-                enabled: true
-                custom: true
-                spec:
-                  httpGet:
-                    path: /robots.txt
-                    port: 8123
-                  periodSeconds: 30
-                  timeoutSeconds: 10
-                  failureThreshold: 3
-              liveness:
-                enabled: true
-                custom: true
-                spec:
-                  httpGet:
-                    path: /robots.txt
-                    port: 8123
-                  periodSeconds: 30
-                  timeoutSeconds: 10
-                  # 10 consecutive failures = 5 minutes unresponsive before a
-                  # restart, well past the ~30-60s a config reload blips the
-                  # HTTP server for.
-                  failureThreshold: 10
+            # DELIBERATELY NO PROBES on this container. This pod has a second
+            # interface (multus `net1`, Sonos SSDP discovery) and kubelet's
+            # node-side HTTP probes to such pods connect but never receive a
+            # response: measured across six boots on 2026-12-20, the probe got
+            # "context deadline exceeded" every time while the identical
+            # in-container request returned 200 in 0.01s. With probes attached
+            # the pod never went Ready, the Service had zero endpoints and
+            # hass.<domain> was hard-down although HA was serving fine. HA ran
+            # probe-less for years before this; if you want health checks here,
+            # they must be exec probes AND verified against a multus pod first.
+            # The pager for a dead HA is HomeAssistantDatabaseDisconnected
+            # (recorder lost its Postgres session) plus the generic
+            # KubePodNotReady/restart alerts, not a probe.
           code-server:
             image:
               repository: ghcr.io/coder/code-server
