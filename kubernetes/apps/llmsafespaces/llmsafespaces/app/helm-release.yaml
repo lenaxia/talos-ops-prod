@@ -212,7 +212,7 @@ spec:
       # canonical print — do NOT set binarySHA256* (index annotations).
       # Digest source: release v0.44.56 (the board's false-death/false-zero evidence class + the per-episode failure dedup #2425 — the pickup-starvation storm; + the pi real-LLM shakeout's F1-F4 #2424) — digest-GET verified 200 (docker buildx imagetools inspect).
       piDelivery:
-        image: ghcr.io/lenaxia/llmsafespaces/pi@sha256:c17f1139bc35a139d4c6eb4b9653d8e8b940db9970fd4f96763f4caae3dffaf5
+        image: ghcr.io/lenaxia/llmsafespaces/pi@sha256:6202fe2a22313cd889ffd933ce0c60b62858a10f3997a0b33eb547989bb8663e
       # InferenceRelay router enabled; fleet (cloud VMs) is NOT provisioned.
       # The relay-router Deployment renders in this namespace and the
       # controller's InferenceRelay reconciler starts, but no InferenceRelay
