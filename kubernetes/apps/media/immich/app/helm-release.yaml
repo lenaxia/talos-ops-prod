@@ -93,7 +93,11 @@ spec:
           server:
             image:
               repository: ghcr.io/immich-app/immich-server
-              tag: v3.3.3
+              # 2026-12-18: v3.3.3 -> v3.4.3 — picks up PR #34009 (limit webp
+              # full-size images to 16383 px), the upstream fix for the
+              # thumbnail OOM crash loop on the oversized syno-migration
+              # panoramas (81K/40K/23K px TIFFs retried after every boot).
+              tag: v3.4.3
             env:
               TZ: ${TIMEZONE}
               IMMICH_LOG_LEVEL: log
@@ -115,9 +119,13 @@ spec:
                 memory: 10Gi
                 gpu.intel.com/i915: "1"
               limits:
-                # raised from 10Gi 2026-08-21: OOMKilled during thumbnail
-                # generation on oversized/corrupt assets (sharp decode bursts)
-                memory: 16Gi
+                # 2026-08-21: raised 10Gi -> 16Gi — OOMKilled during thumbnail
+                # generation on oversized/corrupt assets (sharp decode bursts).
+                # 2026-12-18: raised 16Gi -> 24Gi — 33 OOMKilled restarts since
+                # 2026-12-02 (latest 2026-12-18 08:01 UTC) during background
+                # job spikes (thumbnail/smart-search over the syno migration
+                # corpus). worker-00 headroom: 26Gi used of 63Gi allocatable.
+                memory: 24Gi
                 gpu.intel.com/i915: "1"
             probes:
               liveness:
@@ -150,7 +158,8 @@ spec:
           machine-learning:
             image:
               repository: ghcr.io/immich-app/immich-machine-learning
-              tag: v3.3.3-openvino
+              # kept in lockstep with server (2026-12-18: v3.4.3)
+              tag: v3.4.3-openvino
             env:
               TZ: ${TIMEZONE}
               IMMICH_LOG_LEVEL: log
