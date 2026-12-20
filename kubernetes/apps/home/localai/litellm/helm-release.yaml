@@ -266,16 +266,31 @@ spec:
               retry_policy:
                 RateLimitErrorRetries: 0
                 AuthenticationErrorRetries: 0
-              # Cooldown any deployment for 5 min after its 2nd 429 within
-              # the fail-cache window. NOTE: litellm computes allowed_fails as
+              # Cooldown any deployment 2 min after its 3rd 429 within the
+              # fail-cache window. Tuned 2026-12-18: with a SINGLE deployment
+              # per Z.AI model, the old (allowed_fails: 1, cooldown_time: 300)
+              # blanked the model for 5 minutes on one throttle pair — every
+              # client then got instant 429 "No deployments available" storms
+              # (~3.2k glm-5.3-flash failures/24h, measured). RateLimitErrorRetries
+              # stays 0, so tolerating one extra 429 does not re-amplify the
+              # request-frequency signal Z.AI risk-controls (see 2026-08-19
+              # note above). NOTE: litellm computes allowed_fails as
               # 'policy_value or router.allowed_fails'; 0 is falsy so
               # RateLimitErrorAllowedFails: 0 silently became the default 3.
-              # allowed_fails: 1 is the tightest expressible (cooldown on 2nd
-              # fail). Caveat (v1.83.14): the sync cooldown callback is NOT
-              # invoked on the async proxy path, so cooldowns may not engage;
-              # rpm + enable_pre_call_checks is the async-native limiter.
-              allowed_fails: 1
-              cooldown_time: 300
+              # Caveat (v1.83.14): the sync cooldown callback is NOT invoked
+              # on the async proxy path, so cooldowns may not engage; rpm +
+              # enable_pre_call_checks is the async-native limiter.
+              allowed_fails: 2
+              cooldown_time: 120
+              # 2026-12-20: deliberately NO model fallbacks (a glm-5.2 fallback
+              # for glm-5.3-flash was drafted and dropped): every GLM deployment
+              # shares one Z.AI account, so a Fair-Usage throttle hits them all —
+              # the fallback would spend the same exhausted quota and risk
+              # cooldown contagion across models. Availability comes from the
+              # shorter cooldown; the real fix is demand-side (TODO: per-key rpm
+              # caps for llmsafespaces-org, and note the account-wide ceiling —
+              # ~8 GLM deployments x rpm 30 x 2 pods = ~480 req/min of permitted
+              # demand against one throttled account).
               # Async-native request-frequency cap: pre-call checks reject a
               # deployment locally once it has issued rpm requests in the
               # current minute, regardless of upstream 429s. 30/min per
@@ -545,10 +560,12 @@ spec:
                 supports_function_calling: true
                 supports_response_schema: true
                 supports_vision: false
-                # Fair Usage: cool down after first 429 for 5 min
+                # Fair Usage: RateLimitErrorAllowedFails: 0 is falsy → falls
+                # back to router.allowed_fails (2026-12-18: cooldown on 3rd
+                # 429, 120s window)
                 allowed_fails_policy:
                   RateLimitErrorAllowedFails: 0
-                cooldown_time: 300
+                cooldown_time: 120
             - model_name: glm-4.7
               litellm_params:
                 model: openai/glm-4.7
@@ -565,7 +582,7 @@ spec:
                 supports_vision: false
                 allowed_fails_policy:
                   RateLimitErrorAllowedFails: 0
-                cooldown_time: 300
+                cooldown_time: 120
             - model_name: glm-4.6
               litellm_params:
                 model: openai/glm-4.6
@@ -582,7 +599,7 @@ spec:
                 supports_vision: false
                 allowed_fails_policy:
                   RateLimitErrorAllowedFails: 0
-                cooldown_time: 300
+                cooldown_time: 120
             - model_name: glm-5.1
               litellm_params:
                 model: openai/glm-5.1
@@ -599,7 +616,7 @@ spec:
                 supports_vision: false
                 allowed_fails_policy:
                   RateLimitErrorAllowedFails: 0
-                cooldown_time: 300
+                cooldown_time: 120
             # GLM-5.2: 1M token context window (source: docs.z.ai)
             # Uses the native zai provider (not openai/) so that Anthropic
             # /v1/messages requests with thinking do NOT get bridged to the
@@ -621,7 +638,7 @@ spec:
                 supports_vision: false
                 allowed_fails_policy:
                   RateLimitErrorAllowedFails: 0
-                cooldown_time: 300
+                cooldown_time: 120
             # GLM-5.3: same 1M context window as 5.2 (source: docs.z.ai).
             # Native zai provider for the same reasons as glm-5.2 above.
             - model_name: glm-5.3
@@ -640,7 +657,7 @@ spec:
                 supports_vision: false
                 allowed_fails_policy:
                   RateLimitErrorAllowedFails: 0
-                cooldown_time: 300
+                cooldown_time: 120
             # GLM-5.3-Flash: first natively multimodal model in the GLM-5
             # series (320B total / 18B active). 1M context, 128K max output
             # (source: docs.z.ai/guides/vlm/glm-5.3-flash). Native zai
@@ -661,7 +678,7 @@ spec:
                 supports_vision: true
                 allowed_fails_policy:
                   RateLimitErrorAllowedFails: 0
-                cooldown_time: 300
+                cooldown_time: 120
             # Claude Code bait: exposes "claude-opus-4-5" as a model_name so that
             # claude code selects it, but the actual backend is Z.AI glm-5.2.
             # Uses the native zai provider for the same reasons as glm-5.2 above.
@@ -681,7 +698,7 @@ spec:
                 supports_vision: false
                 allowed_fails_policy:
                   RateLimitErrorAllowedFails: 0
-                cooldown_time: 300
+                cooldown_time: 120
 
             # OpenAI
             # Context windows and max output from developers.openai.com/api/docs/models
