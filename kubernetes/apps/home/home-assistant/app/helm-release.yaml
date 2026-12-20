@@ -14,6 +14,17 @@ spec:
         kind: HelmRepository
         name: bjw-s
         namespace: flux-system
+  # 15m, not the 5m default. Flux waits for the StatefulSet rollout
+  # (healthChecks in ../ks.yaml), and a cold Home Assistant here needs 4-6 min
+  # before it answers HTTP: 941MB image pull on a cold node, the Longhorn RWO
+  # attach, the Postgres pool, then the reolink camera (220s of retries) and the
+  # offline esp32c3-* ESPHome devices. Measured 2026-12-20: at the 5m default the
+  # upgrade timed out, Helm rolled back to the previous release, the rollback
+  # timed out too, and the pod sat NotReady (so out of the Service endpoints)
+  # with HA actually serving 200s - the visible "HA is down" was the empty
+  # Endpoints, not HA. Keep this above the real boot time and below the
+  # Kustomization timeout in ../ks.yaml.
+  timeout: 15m
   maxHistory: 3
   install:
     createNamespace: true

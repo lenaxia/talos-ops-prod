@@ -321,6 +321,25 @@ spec:
           annotations:
             summary: "Home Assistant config not snapshotted in >30h (policy: daily)"
             description: "kubectl -n home get cronjob,job -l app.kubernetes.io/name=home-assistant"
+        - alert: HomeAssistantDatabaseDisconnected
+          expr: absent(cnpg_backends_total{namespace="databases",datname="home_assistant"})
+          for: 15m
+          labels:
+            severity: critical
+            component: home-automation
+          annotations:
+            summary: "Home Assistant has held no Postgres connection for 15m — history, energy and logbook are blind"
+            description: >-
+              Deliberately separate from HomeAssistantNotReady: on 2026-12-20 HA
+              passed its probes and served the UI while the recorder had failed
+              at startup, so history/energy/logbook were silently dead. CNPG
+              exports no cnpg_backends_total series for a
+              database with zero backends, so absent() (not == 0) is the form
+              that actually fires. First check: kubectl -n home exec
+              home-assistant-0 -c main -- grep -c 'password authentication
+              failed' /config/home-assistant.log — HA's recorder DSN comes from
+              HASS_POSTGRES_URL in home-assistant-secret, so an auth failure
+              here means HA's config and the Git-owned credential have drifted.
         - alert: NamespaceWithoutPodsLong
           # cheap generic canary: critical namespaces that went silent
           expr: sum(kube_pod_status_phase{namespace=~"networking|databases|utilities|storage",phase="Running"}) by (namespace) < 1

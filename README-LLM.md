@@ -1414,6 +1414,7 @@ two places. Know which side you are editing before you touch it:
 | Automations, scripts, `input_*` helpers, template entities, `intent_script` | `kubernetes/apps/home/home-assistant/app/config/packages/*.yaml` → ConfigMap `ha-packages` → `/config/packages` | **git / Flux only** |
 | Voice sentence samples | `…/app/config/custom-sentences/house.yaml` → `/config/custom_sentences/en` | git / Flux only |
 | LDAP auth script, `openai/` overrides | ConfigMaps in the same kustomization | git / Flux only |
+| `configuration.yaml` (the **live** one: `recorder.db_url`, `http:`, `default_config`, `automation: !include automations.yaml`) | `/config/configuration.yaml` on the Longhorn PVC | hand-edited; **not** Git-mounted — see rule 5 |
 | Automations **created in the UI** (none as of 2026-12-20 — see rule 1), entity/device/area registries, UI-created scenes and scripts, dashboards, HACS-installed `custom_components`, `secrets.yaml`, Z-Wave inclusion data | `/config` on the Longhorn PVC | HA UI only |
 
 Rules:
@@ -1421,10 +1422,13 @@ Rules:
 1. **No UI-owned mirror files.** `app/config/automations.yaml` was deleted on
    2026-12-20 — it was a hand-kept copy of `/config/automations.yaml` and it
    rotted by construction. All 52 automations now ship from `packages/`
-   (44 already did, 8 were UI-only); `configuration.yaml` on the PVC keeps
-   `automation: !include automations.yaml`, so the live file must be *empty*,
-   not deleted, and the 8 automations that used to live in it must be deleted
-   in Settings → Automations.
+   (44 already did, 8 were file-defined, never UI-created); `configuration.yaml`
+   on the PVC keeps `automation: !include automations.yaml`, so the live file
+   must be *empty* (`[]`), not deleted — it is, since 2026-12-20. Verified in
+   the live instance: the 8 migrated ids appear in `.storage/core.entity_registry`
+   with `config_entry_id: null` and nowhere in `core.config_entries`, i.e. they
+   were YAML-defined, so there is nothing to delete under Settings →
+   Automations and no id can collide with a package.
 2. **Keep `id:` and `alias:` stable** when editing a package — traces, the
    entity registry and dashboard references key off them.
 3. Adding a package means adding it to the `ha-packages` `configMapGenerator`
@@ -1435,6 +1439,24 @@ Rules:
    especially Z-Wave inclusion data and the HACS components `heatpump.yaml`
    and the voice stack depend on — is the only copy, so kopia is the recovery
    path, not git.
+5. **`app/config/configuration.yaml` in git is dead weight — nothing mounts
+   it.** The HelmRelease mounts only `ha-packages`, `ha-custom-sentences` and
+   `ldap-auth-py` plus the PVC, so the *live* `configuration.yaml` is the copy
+   on the PVC and git's copy has never been read by Home Assistant. Edit the
+   live one in place (`kubectl -n home exec home-assistant-0 -c main -- …`,
+   keep a `.bak` sibling, expect a restart) or move the setting into a
+   `packages/` file — HA 2026.x merges any non-excluded domain from packages,
+   but a key present in both places makes the whole package get dropped.
+   Consequence of this gap, found 2026-12-20: the PVC copy held
+   `recorder.db_url` with a **plaintext `hass` password from before the
+   2026-11-30 rotation**, so the recorder failed auth at every cold boot
+   (`Setup failed for 'recorder'` → history/energy/logbook/opower/watersmart
+   all dead) while HA still answered HTTP and served the UI. It now reads
+   `db_url: !env_var HASS_POSTGRES_URL`, so the credential has exactly one
+   owner (`secret.sops.yaml` → `home-assistant-secret` → the `init-db`
+   container's `ALTER ROLE`) and cannot drift again. The new
+   `HomeAssistantDatabaseDisconnected` alert in `alerts/vmrule.yaml` pages if
+   that link is ever missing.
 
 ---
 
