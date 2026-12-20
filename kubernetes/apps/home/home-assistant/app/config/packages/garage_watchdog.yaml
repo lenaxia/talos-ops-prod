@@ -1,7 +1,9 @@
 # =============================================================================
-# Garage night watchdog package
+# Garage door policy package (night watchdog + daytime reminder)
 # =============================================================================
-# Never wake up to an open garage again.
+# Never wake up to an open garage again. Two halves, one file: the daytime
+# 15-minute nag below (migrated from the UI store 2026-12-20) and the night
+# watchdog that closes the door for you.
 #
 # While house mode is 'night' (21:30–06:30, or after a manual goodnight):
 #   - garage open for 20 min, or mode turns night with garage open
@@ -204,4 +206,43 @@ garage_watchdog:
           data:
             title: "Garage watchdog snoozed"
             message: "The garage will be left open until {{ snooze_until }}. Good night."
+      mode: single
+
+    # -------------------------------------------------------------------------
+    # Daytime half of the same policy, migrated from the UI store
+    # (/config/automations.yaml) on 2026-12-20. Deliberately notification-only:
+    # an auto-close at 15:15 would be surprising while someone is loading
+    # firewood. Night hours are the auto-closing watchdog above.
+    # CUTOVER (one-time): delete "Garage: Garage door open for 15m" in
+    # Settings -> Automations once this package lands.
+    - id: '1726631234652'
+      alias: 'Garage: Garage door open for 15m'
+      description: Daytime reminder; night hours are handled by the garage night watchdog.
+      triggers:
+      - trigger: state
+        entity_id: cover.garage_garage_door_opener_ratgdo_door
+        to: open
+        for:
+          hours: 0
+          minutes: 15
+          seconds: 0
+      conditions:
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: input_select.house_mode
+          state: night
+      actions:
+      - action: notify.send_message
+        target:
+          entity_id: notify.device_phone_app_serena
+        metadata: {}
+        data:
+          message: Garage Door has been open for 15m
+      - action: notify.send_message
+        target:
+          entity_id: notify.rosebud_8_ha_app
+        metadata: {}
+        data:
+          message: Garage door has been open for 15m
       mode: single

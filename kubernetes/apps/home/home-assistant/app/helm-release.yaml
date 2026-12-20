@@ -28,6 +28,11 @@ spec:
   values:
     defaultPodOptions:
       dnsPolicy: "ClusterFirstWithHostNet"
+      # HA's shutdown hook flushes the recorder and closes the Z-Wave/MQTT/
+      # ESPHome connections. The app-template default (30s) is short enough to
+      # SIGKILL a slow flush mid-write; 120s also covers a Longhorn detach
+      # during a node drain.
+      terminationGracePeriodSeconds: 120
       annotations:
         k8s.v1.cni.cncf.io/networks: kube-system/multus-net
       securityContext:
@@ -67,21 +72,66 @@ spec:
                   name: home-assistant-secret
             env:
               TZ: ${TIMEZONE}
-              POSTGRES_HOST: defaultpg-rw.default.svc.cluster.local
+              # defaultpg-rw lives in `databases`, not `default` — the old value
+              # pointed at a service that does not exist. The live DSN comes
+              # from HASS_POSTGRES_URL in home-assistant-secret; this is the
+              # fallback the onedr0p image's init/health scripts read.
+              POSTGRES_HOST: defaultpg-rw.databases.svc.cluster.local
               POSTGRES_DB: home_assistant
             resources:
               requests:
-                cpu: 10m
+                cpu: 250m
                 memory: 1Gi
+              # No CPU limit: HA's boot + a config reload are bursty and were
+              # previously throttled by the request. Memory limit raised
+              # 1Gi -> 2Gi: the container was measured at 866Mi/1Gi (87%), so
+              # an OOMKill was the only remaining recovery path and it was
+              # silent.
               limits:
-                memory: 1Gi
+                memory: 2Gi
             probes:
-              liveness:
-                enabled: false
-              readiness:
-                enabled: false
+              # Startup first: HA needs 60-120s (Postgres pool, Z-Wave,
+              # ESPHome, HACS) before it answers HTTP. Liveness/readiness are
+              # blocked until this passes, so a slow cold start can never turn
+              # into a restart loop. /api/ is HA's unauthenticated health
+              # endpoint ({"message": "API running."}).
+              # custom + explicit httpGet, matching immich/seerr/guacamole:
+              # the shorthand `path:`/`port:` form defaults the probe type to
+              # TCP in app-template 5.x and silently drops the path, which
+              # would only prove the socket is listening.
               startup:
-                enabled: false
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/
+                    port: 8123
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 60  # 5 minutes of boot room
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/
+                    port: 8123
+                  periodSeconds: 30
+                  timeoutSeconds: 10
+                  failureThreshold: 3
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/
+                    port: 8123
+                  periodSeconds: 30
+                  timeoutSeconds: 10
+                  # 10 consecutive failures = 5 minutes unresponsive before a
+                  # restart, well past the ~30-60s a config reload blips the
+                  # API for.
+                  failureThreshold: 10
           code-server:
             image:
               repository: ghcr.io/coder/code-server
@@ -89,6 +139,18 @@ spec:
                 4.141.0@sha256:72ab24b5680ee597dd647b30d82625752f40109b5f61bef90ffbf1ea1f02dbb8
             args: ["--auth", "none", "--user-data-dir", "/config/.vscode", "--extensions-dir",
               "/config/.vscode", "--port", "12321", "/config"]
+            # Deliberately unprobed: this is a sidecar in a single-replica pod.
+            # A failing code-server readiness gate would mark the pod NotReady
+            # and pull Home Assistant out of the Service endpoints, and a
+            # liveness failure would restart HA with it. The editor being
+            # down must never take the automation engine down.
+            probes:
+              liveness:
+                enabled: false
+              readiness:
+                enabled: false
+              startup:
+                enabled: false
             resources:
               requests:
                 cpu: 10m

@@ -1,0 +1,53 @@
+# =============================================================================
+# Laundry light package (UI-owned -> GitOps, migrated 2026-12-20)
+# =============================================================================
+# Occupancy light for the laundry room: on with motion, off 2m30s after the
+# last motion edge. mode: restart is what makes the timer re-arm on repeated
+# motion, so a long folding session never goes dark.
+#
+# Migrated verbatim from the UI store (/config/automations.yaml); id and alias
+# preserved. Note the trigger watches the *off* edge with a 2m30s `for`, which
+# is why re-detected motion resets the countdown.
+#
+# CUTOVER (one-time): delete "Laundry: Motion Lights" in Settings ->
+# Automations once this package lands.
+#
+# Deliberately NOT part of exterior_lights: that package's motion rules are
+# latched, night-only and camera-driven; this one is an indoor PIR and must
+# work at noon.
+# =============================================================================
+
+laundry_motion:
+
+  automation:
+    - id: '1764546635805'
+      alias: 'Laundry: Motion Lights'
+      description: Turn on laundry lights when motion is detected, turn off after 5 minutes
+        of no motion
+      triggers:
+      - entity_id: binary_sensor.laundry_motion_detected
+        from: 'off'
+        to: 'on'
+        trigger: state
+      actions:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.laundry_light
+        data: {}
+      - wait_for_trigger:
+        - entity_id:
+          - binary_sensor.laundry_motion_detected
+          from:
+          - 'on'
+          to:
+          - 'off'
+          for:
+            hours: 0
+            minutes: 2
+            seconds: 30
+          trigger: state
+      - action: switch.turn_off
+        target:
+          entity_id: switch.laundry_light
+        data: {}
+      mode: restart

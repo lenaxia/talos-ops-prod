@@ -1,0 +1,46 @@
+# =============================================================================
+# Kitchen plug alerts package (UI-owned -> GitOps, migrated 2026-12-20)
+# =============================================================================
+# Power-loss detection for the fridge, straight off the smart plug's power
+# sensor. A real fridge cycles its compressor, but never to <1 W: that is a
+# tripped breaker, a GFCI that popped, or the plug being knocked out.
+#
+# Migrated verbatim from the UI store (/config/automations.yaml); id and alias
+# preserved so traces and the entity registry entry survive the move.
+#
+# CUTOVER (one-time): delete "Kitchen: Fridge Power Loss Alert" in Settings ->
+# Automations once this package lands.
+#
+# Tuning:
+#   - Sensor: sensor.kitchen_plugs_2_active_power (kitchen plug #2 = fridge).
+#   - 1 W / 10 min is deliberately slow: it must not fire during a defrost or
+#     a normal compressor off-period, and must beat food spoilage.
+# =============================================================================
+
+kitchen_plug_alerts:
+
+  automation:
+    - id: '1762547876019'
+      alias: 'Kitchen: Fridge Power Loss Alert'
+      description: Notify if fridge loses power (active power < 1 W for 10 min)
+      triggers:
+      - entity_id: sensor.kitchen_plugs_2_active_power
+        below: 1
+        for:
+          minutes: 10
+        trigger: numeric_state
+      conditions: []
+      actions:
+      - data:
+          message: ⚠️ Fridge power has been below 1 W for 10 minutes — check if it lost
+            power.
+        action: notify.send_message
+        target:
+          entity_id: notify.device_phone_app_serena
+      - data:
+          message: ⚠️ Fridge power has been below 1 W for 10 minutes — check if it lost
+            power.
+        action: notify.send_message
+        target:
+          entity_id: notify.rosebud_8_ha_app
+      mode: single

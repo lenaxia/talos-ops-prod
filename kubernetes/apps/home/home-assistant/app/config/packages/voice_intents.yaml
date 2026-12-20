@@ -34,3 +34,34 @@ voice_intents:
         - action: script.morning_briefing
       speech:
         text: "Here's the briefing, playing in the kitchen."
+
+  # Satellite -> room-speaker routing, migrated from the UI store
+  # (/config/automations.yaml) on 2026-12-20. HA fires esphome.tts_uri with the
+  # TTS URI and the satellite's device_id; this maps that device_id to the Sonos
+  # in the same room and plays it with announce: true (duck + resume). One
+  # automation per satellite — add an entry here and a matching device block,
+  # see ../VOICE-SATELLITE.md. The URL must end in .mp3 (Sonos announce rejects
+  # FLAC silently), which is why the ESPHome base advertises mp3 first.
+  # CUTOVER (one-time): delete "ReSpeaker Kitchen -> Sonos TTS" in
+  # Settings -> Automations once this package lands.
+  automation:
+    - id: '1783706489856'
+      alias: ReSpeaker Kitchen -> Sonos TTS
+      description: Play assistant TTS responses on Sonos with ducking (announce API)
+      triggers:
+      - event_type: esphome.tts_uri
+        event_data:
+          device_id: 03eff58ab24c18db7ddb45320e7770a7
+        trigger: event
+      conditions: []
+      actions:
+      - action: media_player.play_media
+        data:
+          announce: true
+          media:
+            media_content_id: '{{ trigger.event.data.uri }}'
+            media_content_type: music
+            metadata: {}
+        target:
+          entity_id: media_player.dining_room_dining_room
+      mode: single

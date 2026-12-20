@@ -1,0 +1,124 @@
+# =============================================================================
+# RF keyfob -> bedroom WLED package (UI-owned -> GitOps, migrated 2026-12-20)
+# =============================================================================
+# Sonoff RF Bridge 433 (Tasmota) keyfob buttons A/B/C/D drive WLED.Skylar:
+#   A (11855016) toggle      B (11855012) next colour in the ring
+#   C (11855010) next step   D (11855009) red nightlight, 10% -> 20% on repeat
+# The bridge publishes every learned code on tele/tasmota/RESULT, so the
+# condition list is the allowlist — unmapped buttons are ignored.
+#
+# Migrated verbatim from the UI store (/config/automations.yaml): id, alias,
+# the four codes, the colour ring and the brightness ladder are unchanged.
+#
+# CUTOVER (one-time): delete "RF Remote: Bedroom WLED Skylar" in Settings ->
+# Automations once this package lands.
+#
+# Known live symptom (2026-12-20 HA log): repeated "Already running" warnings
+# and "Error communicating with WLED API: Timeout ... 192.168.0.147". A held
+# fob button re-triggers faster than mode: single drains, and the light is
+# unreachable some of the time. Both are worth a look, but this migration is
+# deliberately byte-for-byte so the move can be reviewed as a relocation only
+# — change the behaviour in a follow-up commit.
+# =============================================================================
+
+rf_remote_wled:
+
+  automation:
+    - id: '1783726000001'
+      alias: 'RF Remote: Bedroom WLED Skylar'
+      description: Sonoff RF Bridge 433MHz keyfob (A/B/C/D) controlling WLED.Skylar
+      triggers:
+      - trigger: mqtt
+        topic: tele/tasmota/RESULT
+      conditions:
+      - condition: template
+        value_template: "{{ trigger.payload_json.RfReceived is defined and\n   trigger.payload_json.RfReceived.Data\
+          \ in [11855016, 11855012, 11855010, 11855009] }}"
+      actions:
+      - variables:
+          code: '{{ trigger.payload_json.RfReceived.Data }}'
+          light: light.bedroom_wled_skylar
+          colors:
+          - - 255
+            - 0
+            - 0
+          - - 255
+            - 200
+            - 0
+          - - 0
+            - 255
+            - 0
+          - - 0
+            - 80
+            - 255
+          - - 160
+            - 0
+            - 255
+          - - 255
+            - 255
+            - 255
+          - - 255
+            - 160
+            - 60
+          brightness_levels:
+          - 25
+          - 50
+          - 75
+          - 100
+      - choose:
+        - conditions: '{{ code == 11855016 }}'
+          sequence:
+          - action: light.toggle
+            target:
+              entity_id: '{{ light }}'
+        - conditions: '{{ code == 11855012 }}'
+          sequence:
+          - variables:
+              current: '{{ state_attr(light, "rgb_color") | list if state_attr(light,
+                "rgb_color") else [0,0,0] }}'
+              idx: "{% set ns = namespace(found=-1) %} {% for c in colors %}\n  {% if\
+                \ c == current %}{% set ns.found = loop.index0 %}{% endif %}\n{% endfor\
+                \ %} {{ ns.found }}"
+              nxt: '{{ colors[(idx | int + 1) % (colors | length)] }}'
+          - action: light.turn_on
+            target:
+              entity_id: '{{ light }}'
+            data:
+              rgb_color: '{{ nxt }}'
+              brightness_pct: 80
+              effect: Solid
+        - conditions: '{{ code == 11855010 }}'
+          sequence:
+          - variables:
+              cur_b: '{{ (state_attr(light, "brightness") | float(0) / 255 * 100) | round(0)
+                }}'
+              idx: "{% set ns = namespace(found=-1) %} {% for b in brightness_levels %}\n\
+                \  {% if (cur_b | int) <= b %}{% if ns.found == -1 %}{% set ns.found =\
+                \ loop.index0 %}{% endif %}{% endif %}\n{% endfor %} {{ ns.found }}"
+              nxt_b: '{{ brightness_levels[((idx | int) + 1) % (brightness_levels | length)]
+                if idx | int >= 0 else brightness_levels[0] }}'
+          - action: light.turn_on
+            target:
+              entity_id: '{{ light }}'
+            data:
+              brightness_pct: '{{ nxt_b }}'
+        - conditions: '{{ code == 11855009 }}'
+          sequence:
+          - variables:
+              cur_b: '{{ (state_attr(light, "brightness") | float(0) / 255 * 100) | round(0)
+                }}'
+              cur_rgb: '{{ state_attr(light, "rgb_color") | list if state_attr(light,
+                "rgb_color") else [0,0,0] }}'
+              is_red: '{{ cur_rgb == [255, 0, 0] }}'
+              nxt_b: '{{ 20 if (is_red and (cur_b | int) <= 15) else 10 }}'
+          - action: light.turn_on
+            target:
+              entity_id: '{{ light }}'
+            data:
+              rgb_color:
+              - 255
+              - 0
+              - 0
+              brightness_pct: '{{ nxt_b }}'
+              effect: Solid
+      mode: single

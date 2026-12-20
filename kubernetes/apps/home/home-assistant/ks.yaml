@@ -25,4 +25,9 @@ spec:
   interval: 30m
   wait: true
   retryInterval: 1m
-  timeout: 3m
+  # Was 3m. With readiness now enforced, `wait: true` + the HelmRelease
+  # healthCheck genuinely block on Home Assistant answering /api/ — and a cold
+  # start has to attach a 3-replica Longhorn RWO volume, open the Postgres pool
+  # and hand off the Z-Wave/ESPHome/MQTT connections first. 3m produced red
+  # Flux churn on ordinary node drains.
+  timeout: 10m
