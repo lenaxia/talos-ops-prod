@@ -25,6 +25,7 @@
       "gh*": "allow",
       "kubectl*": "allow",
       "talosctl*": "allow",
+      "sops*": "allow",
       "mkdir*": "allow",
       "cat*": "allow",
       "ls*": "allow",
