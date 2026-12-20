@@ -90,31 +90,41 @@ spec:
               limits:
                 memory: 2Gi
             probes:
+              # Measured on the live instance (HA 2026.9.4, ghcr.io/lenaxia):
+              #   /api/        -> 401  (requires a bearer token - NOT usable)
+              #   /api/health  -> 404  (this build exposes no health view)
+              #   /            -> 200  (frontend shell, heavy-ish)
+              #   /robots.txt  -> 200, 25 bytes, unauthenticated  <- used here
               # Startup first: HA needs 60-120s (Postgres pool, Z-Wave,
-              # ESPHome, HACS) before it answers HTTP. Liveness/readiness are
-              # blocked until this passes, so a slow cold start can never turn
-              # into a restart loop. /api/ is HA's unauthenticated health
-              # endpoint ({"message": "API running."}).
+              # ESPHome, HACS) before the HTTP server answers at all, and a
+              # cold start on a node without the image cached plus unhappy LAN
+              # devices measured >5 min here. Liveness/readiness are blocked
+              # until startup passes, so a slow boot can never become a restart
+              # loop.
               # custom + explicit httpGet, matching immich/seerr/guacamole:
               # the shorthand `path:`/`port:` form defaults the probe type to
               # TCP in app-template 5.x and silently drops the path, which
               # would only prove the socket is listening.
+              # Honest scope: these probes prove HA's HTTP server is serving,
+              # not that the automation engine finished setting up - HA
+              # exposes no unauthenticated readiness endpoint in this version.
+              # HomeAssistantNotReady in alerts/vmrule.yaml is the pager.
               startup:
                 enabled: true
                 custom: true
                 spec:
                   httpGet:
-                    path: /api/
+                    path: /robots.txt
                     port: 8123
                   periodSeconds: 5
                   timeoutSeconds: 5
-                  failureThreshold: 60  # 5 minutes of boot room
+                  failureThreshold: 120  # 10 minutes of boot room
               readiness:
                 enabled: true
                 custom: true
                 spec:
                   httpGet:
-                    path: /api/
+                    path: /robots.txt
                     port: 8123
                   periodSeconds: 30
                   timeoutSeconds: 10
@@ -124,13 +134,13 @@ spec:
                 custom: true
                 spec:
                   httpGet:
-                    path: /api/
+                    path: /robots.txt
                     port: 8123
                   periodSeconds: 30
                   timeoutSeconds: 10
                   # 10 consecutive failures = 5 minutes unresponsive before a
                   # restart, well past the ~30-60s a config reload blips the
-                  # API for.
+                  # HTTP server for.
                   failureThreshold: 10
           code-server:
             image:
