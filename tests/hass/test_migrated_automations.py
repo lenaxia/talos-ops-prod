@@ -71,30 +71,32 @@ def _packages() -> dict:
     }
 
 
+def _package_bodies() -> list:
+    """Each package's inner section map ({domain: config}). A package file is
+    `{<name>: {<domain>: ...}}`, so the sections live under the file's own key
+    (asserted by test_every_package_is_valid_yaml_keyed_by_its_name)."""
+    return [next(iter(body.values())) for body in _packages().values()]
+
+
 def _all_ids() -> list:
     """Flat list of automation ids across every package (duplicates kept)."""
     ids: list = []
-    for body in _packages().values():
-        for section in body.values():
-            if isinstance(section, dict):
-                ids.extend(a["id"] for a in section.get("automation") or [])
+    for section in _package_bodies():
+        for domain, entries in section.items():
+            if domain != "automation" or not isinstance(entries, list):
+                continue
+            ids.extend(a["id"] for a in entries)
     return ids
 
 
 def _automations() -> dict:
-    return {a["id"]: a for a in _all_ids_unique()}
-
-
-def _all_ids_unique() -> list:
-    seen, out = set(), []
-    for body in _packages().values():
-        for section in body.values():
-            if isinstance(section, dict):
-                for automation in section.get("automation") or []:
-                    if automation["id"] not in seen:
-                        seen.add(automation["id"])
-                        out.append(automation)
-    return out
+    """automation id -> config. Duplicates are surfaced by the uniqueness
+    guard, so collapsing here is safe."""
+    return {
+        automation["id"]: automation
+        for section in _package_bodies()
+        for automation in section.get("automation") or []
+    }
 
 
 def _digest(automation: dict) -> str:
@@ -125,8 +127,13 @@ async def seed(hass: HomeAssistant, states: dict) -> None:
 
 
 async def load_package(hass: HomeAssistant, name: str) -> None:
-    """Set up the package's helper domains, then its automations."""
-    body = _packages()[name]
+    """Set up the package's helper domains, then its automations.
+
+    A package file is `{<name>: {<domain>: ...}}`, so the domain sections live
+    one level below the package key — the same shape HA's
+    `!include_dir_merge_named packages` merges.
+    """
+    body = _packages()[name][name]
     for domain, section in body.items():
         if domain != "automation" and isinstance(section, (dict, list)):
             assert await async_setup_component(hass, domain, {domain: section})
