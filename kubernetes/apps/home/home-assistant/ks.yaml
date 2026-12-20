@@ -25,11 +25,10 @@ spec:
   interval: 30m
   wait: true
   retryInterval: 1m
-  # Was 3m, then 10m. With readiness enforced, `wait: true` + the HelmRelease
-  # healthCheck genuinely block on Home Assistant answering /robots.txt — and a
-  # cold start has to attach a 3-replica Longhorn RWO volume, open the Postgres
-  # pool and hand off the Z-Wave/ESPHome/MQTT connections first. 3m produced red
-  # Flux churn on ordinary node drains. This must stay above the HelmRelease's
-  # own 15m timeout, otherwise the Kustomization gives up (and re-rolls) while
-  # Helm is still correctly waiting for the rollout.
+  # Was 3m, then 10m, then 20m during the 2026-12-20 incident. HA has no
+  # probes (see app/helm-release.yaml), so the HelmRelease healthCheck passes
+  # as soon as the pod's containers have started; the remaining wait is a cold
+  # boot's Longhorn attach and the recorder's Postgres connect. 20m also keeps
+  # headroom above the HelmRelease's own 15m timeout so the Kustomization can
+  # never give up before Helm does.
   timeout: 20m
