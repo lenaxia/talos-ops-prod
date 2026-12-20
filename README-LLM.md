@@ -468,7 +468,7 @@ NFS paths are defined as `NFS_*` variables in `cluster-settings.yaml`.
 | Authelia | networking | chart 0.11.6, image 4.39.20 | Authentication gateway |
 | Cilium | kube-system | — | CNI + native LoadBalancer IPAM + L2 announcements |
 | cert-manager | cert-manager | — | TLS certificate management (Let's Encrypt) |
-| external-dns | networking | — | DNS record management (split-horizon) |
+| external-dns | networking | — | Cloudflare **public** DNS records — inert today: `sources: [ingress]` with `--annotation-filter=external-dns.home.arpa/enabled in (true)`, and no Ingress carries that annotation (see #2979) |
 | cloudflared | networking | — | Cloudflare Tunnel — **carries no traffic today** (its only ingress rule targets the retired `ingress-nginx-controller` Service); see #2979 |
 | Kyverno | kyverno | — | Policy enforcement |
 | Reloader | kube-system | — | Auto-restarts pods on ConfigMap/Secret changes |
