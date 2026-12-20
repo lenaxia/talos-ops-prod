@@ -309,3 +309,87 @@ replace via rotation.
   `model_spend` — per-model detail lives in SpendLogs regardless.
 - force-flux-sync.sh discovers the GitRepository by origin-URL match
   (`home-kubernetes`); the repo object is NOT named `flux-system`.
+
+## Auth-storm attribution join (#2420 class 3)
+
+Scope: bursts of 401s on the `ai.${SECRET_DEV_DOMAIN}` litellm route
+(dead-key replay) and — since the 2026-12-20 edge guard — router-level 429s
+on the same route (the shed signal). The recorded storm: the 2026-12-14
+incident, ~250 auth exceptions over 2.5h from **9 external IPs** replaying
+keys killed by the leaked-key rotation — GET `/v1/models` key-validation
+loops + POST `/v1/chat/completions` spend attempts (see the
+`LitellmAuthFailureBurst` alert's comment in
+`kubernetes/apps/monitoring/alerts/vmrule.yaml`). That rotation ran inside
+the #2307 model-hierarchy probe window, which is why the issue records the
+storms as correlated with model-tier application: the same window carried
+both the fleet's scaled provider usage and the credential churn that made
+the replayed keys dead.
+
+**Why the principal is unattributed at the sources by default:**
+
+- traefik accessLog drops headers by policy (plan 03: `fields.headers.
+  defaultMode: drop`, `Authorization`/`Cookie` redacted) — no key, no user
+  in the ingress logs; ClientHost IS retained (and is the REAL client IP —
+  the websecure entrypoint trusts Cloudflare's ranges, so X-Forwarded-For
+  is restored).
+- litellm SpendLogs keys attribution on the virtual key, and an auth
+  failure never writes a key-attributed row — the calling key resolves to
+  nothing (`401 token_not_found_in_db`). A dead-key storm is unattributable
+  AT litellm by construction; the `token_not_found` fingerprint itself is
+  the diagnosis (a key that no longer exists = a rotation victim being
+  replayed).
+
+**The join — three identity-bearing sources, correlated on time+path+IP:**
+
+1. **traefik accessLog** (json, `kubectl -n networking logs -l
+   app.kubernetes.io/name=traefik`): `ClientHost` + `RouterName` + `Path` +
+   `DownstreamStatus`. Filter the litellm router and 401/429 codes; ClientHost
+   is the attribution anchor (per-IP, real client).
+2. **authelia request log**: the forward-auth verdict per request for the
+   `ai.` host — anonymous (no-session) rejections from the same IPs confirm
+   the source is not an authenticated user.
+3. **litellm DB** (`psql -U postgres -d litellm`): `LiteLLM_SpendLogs`
+   carries `requester_ip_address` / `api_key` / `status` (spend+error logs
+   are enabled — the 2026-10-05 note in the litellm config). Rows from a
+   LIVE key in the same window = a valid-key consumer misbehaving (check
+   `flux-system/litellm-key-rotator-state` first); the absence of rows +
+   `token_not_found_in_db` errors = dead-key replay.
+
+**Correlation rule:** an access-log 401/429 burst whose ClientHosts match
+authelia anonymous denials and litellm `token_not_found` exceptions is a
+dead-key replay from those sources → resolve which alias died (rotator
+state), finish its rotation (S5 re-issue / S6 decommission above), and
+**block the sources at the Cloudflare WAF** — the edge rate limiter bounds
+the burst RATE, not the identity; the WAF block is the identity-level stop.
+
+**Guard status (2026-12-20):** the ai. route carries
+`networking-chain-authelia-litellm@kubernetescrd`
+(`middlewares-litellm-rate-limit`: avg 10/s, burst 20/s, per source — see
+the sizing note in `kubernetes/apps/networking/traefik/middlewares/
+middlewares.yaml`). An unbounded-retry consumer sheds at the edge
+(router-level 429s — `LitellmEdgeRateLimitShed` watches for exactly that).
+The observed SLOW replay class (~0.03 rps per IP, hours-long) is below any
+sane rate limit by orders of magnitude; it is bounded by THIS join + the
+WAF, never by rate.
+
+**Live verification (first post-deploy pass):**
+
+1. `kubectl -n networking get middleware middlewares-litellm-rate-limit
+   chain-authelia-litellm` — both CRs applied and age-consistent with the
+   Flux sync.
+2. Router wired: `curl -s http://<worker>:8082/metrics | grep -E
+   'traefik_router_requests_total\{.*litellm'` — a series with a
+   `router=~".*litellm.*"` label must exist (`addRoutersLabels` is on)
+   before the 429-shed alert can fire.
+3. Functional shed test (from an allowed source): ~25 rapid
+   `curl -s -o /dev/null -w '%{http_code}\n' -H 'Authorization: Bearer
+   sk-garbage' https://ai.${SECRET_DEV_DOMAIN}/v1/models` — expect 401s
+   until the 20-request burst bucket empties, then 429s. A 401-then-429
+   pattern IS the guard working.
+4. Alerts armed: `kubectl -n monitoring get vmrule | grep -i litellm` and
+   confirm both `LitellmAuthFailureBurst` (service 401s) and
+   `LitellmEdgeRateLimitShed` (router 429s) are loaded.
+5. Attribution join dry-run: pull one 401 ClientHost from the access log and
+   walk the three-source join above end-to-end once — the runbook is only
+   proven when one storm (or one synthetic dead-key test) completes the
+   join.

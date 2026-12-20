@@ -58,6 +58,19 @@ metadata:
 spec:
   dependsOn:
     - name: cluster-flux-system-external-secrets-config
+    # #2420 class 3: the litellm ingress annotation now references
+    # networking-chain-authelia-litellm@kubernetescrd, a chain defined by
+    # cluster-networking-traefik-middlewares (traefik/middlewares) — a
+    # Kustomization this ks reconciles against independently (same
+    # GitRepository). Without the dependency, an ordering-unlucky sync
+    # lands the annotation before the chain's Middleware CRs exist and
+    # Traefik errors the router ("middleware does not exist") — the ai.
+    # route 404s until the middlewares apply (round-0 review finding,
+    # localai-ks59-robustness). Same pattern the repo already uses:
+    # cluster-networking-traefik-ingresses dependsOn both
+    # cluster-networking-traefik and cluster-networking-traefik-middlewares
+    # (networking/traefik/ks.yaml:54-56).
+    - name: cluster-networking-traefik-middlewares
   path: ./kubernetes/apps/home/localai/litellm
   prune: true
   sourceRef:

@@ -77,6 +77,43 @@ spec:
     average: 500
     burst: 1000
 ---
+# LiteLLM per-source auth-storm guard (#2420 class 3, design 0080 §1.3 Lane A
+# phase 2). The ai.${SECRET_DEV_DOMAIN} route already carries the
+# cluster-standard flood guard (middlewares-rate-limit, avg 500/s — flood
+# scale) in chain-authelia, but the route's OBSERVED storm class is the
+# dead-key replay loop: an unbounded client hammering GET /v1/models +
+# POST /v1/chat/completions with a rotated-away key (2026-12-14 incident:
+# ~250 auth exceptions / 2.5h from 9 IPs — see the LitellmAuthFailureBurst
+# alert). A consumer retrying WITHOUT bounded backoff pushes storm-scale
+# bursts from ONE source; this limiter sheds exactly that shape and forces
+# the loop into 429-backoff, bounding its effective retry rate at the edge.
+#
+# Why 10/20: ~2x the Z.AI account-wide demand ceiling (~8 rps across ALL glm
+# deployments — the litellm helm-release's 2026-12-20 demand-side note), and
+# 100x+ the highest legit per-source peak on this solo-operator cluster (one
+# provider call per LLM turn, turns last minutes; CI shards sit in the
+# single-digit rps). The SLOW replay class (~0.03 rps/IP, hours-long) is
+# deliberately NOT rate-limitable — no sane limit catches it without shedding
+# legit traffic — it is bounded by the armed attribution window instead
+# (LitellmAuthFailureBurst + LitellmEdgeRateLimitShed + the correlation-join
+# runbook in docs/litellm-key-rotation-runbook.md → Cloudflare WAF block).
+#
+# Sourcing: forwardedHeaders.trustedIPs restores the REAL client IP from
+# Cloudflare, so Traefik's default rateLimit keying (requester's IP) groups
+# per attacker, not per CF edge — the same granularity the alert's
+# "Identify ClientHost in traefik access logs" remediation assumes.
+# Consumed ONLY via chain-authelia-litellm (middlewares-chains.yaml); the
+# litellm ingress is the sole consumer.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: middlewares-litellm-rate-limit
+  namespace: networking
+spec:
+  rateLimit:
+    average: 10
+    burst: 20
+---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
