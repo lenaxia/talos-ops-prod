@@ -249,10 +249,11 @@ spec:
           annotations:
             summary: "Home Assistant not Ready for 5m — automations, voice and both phones' push alerts are down"
             description: >-
-              Readiness is an httpGet on /api/ (unauthenticated health), so
-              NotReady now means HA is not answering, not merely that the pod
-              exists. Check: kubectl -n home logs home-assistant-0 -c main
-              --tail=200 — config-reload errors land at the tail.
+              Readiness is an unauthenticated httpGet on /robots.txt:8123 (HA
+              2026.9.4 has no /api/health and /api/ needs a token), so NotReady
+              means HA's HTTP server is not answering at all. Check:
+              kubectl -n home logs home-assistant-0 -c main --tail=200 —
+              config-reload and recorder-setup errors land at the tail.
         - alert: HomeAssistantOOMKilled
           expr: kube_pod_container_status_last_terminated_reason{namespace="home",pod=~"home-assistant-.*",container="main",reason="OOMKilled"} == 1
           for: 0m
@@ -293,8 +294,10 @@ spec:
             summary: "Home Assistant restarted more than once in 15m — liveness or a crash loop"
             description: >-
               Two+ restarts in 15m means the new liveness probe is doing its
-              job; find out why HA stopped answering /api/ rather than raising
-              the probe's failureThreshold.
+              job; find out why HA stopped answering on :8123 rather than
+              raising the probe's failureThreshold. A startup-probe kill at
+              exactly 10m of boot usually means LAN devices are timing out
+              (reolink/ESPHome) rather than a HA bug.
         - alert: HomeAssistantSnapshotJobFailed
           # Read-only alerting on the Kyverno-generated kopia CronJob for
           # config-home-assistant-0. The CronJob itself is left alone — the
