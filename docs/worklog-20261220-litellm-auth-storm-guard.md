@@ -170,3 +170,41 @@ touched.
   re-armed post-guard via `LitellmEdgeRateLimitShed`). The live-join dry
   run (one real storm walked end-to-end) remains the operator's
   first post-deploy pass — the runbook's checklist is the entry point.
+
+## Review round 0 (AI reviewer, PR #2975)
+
+Verdict CHANGES_REQUESTED, ONE finding (`localai-ks59-robustness`), all
+other load-bearing claims verified against the repo's own config (the
+reviewer independently confirmed: trustedIPs real-client-IP sourcing,
+`addRoutersLabels` metric prerequisite, chain-member resolution, the
+8-rps sizing anchor, the vmrule storm record, no secrets hygiene issues).
+
+**The finding (accepted):** `cluster-home-litellm` (kubernetes/apps/home/
+localai/ks.yaml:59) declared no dependency on
+`cluster-networking-traefik-middlewares`, so an ordering-unlucky sync could
+land the swapped ingress annotation BEFORE the chain's Middleware CRs exist
+— Traefik errors the router ("middleware does not exist") and the ai. route
+404s until the middlewares ks applies. Transient (minutes-scale) but real,
+and unacknowledged under an "all additive" framing. The repo's own
+precedent (`cluster-networking-traefik-ingresses` dependsOn both
+`cluster-networking-traefik` and `cluster-networking-traefik-middlewares`,
+networking/traefik/ks.yaml:54-56) already encodes the intended pattern.
+
+**Fix forward (this commit):** `cluster-home-litellm.dependsOn` gains
+`cluster-networking-traefik-middlewares`, with the finding cited in-file.
+
+**Recorded follow-up (NOT in this PR):** the reviewer's fix_cost sketch
+also names a CI preflight (fail when an ingress annotation references a
+middleware chain whose defining Kustomization is not a declared dependency
+of the consuming ks). This is a good cross-cutting check but is
+scope-inappropriate for a one-lane guard PR — it changes CI semantics for
+every ingress in the repo and needs its own false-positive pass (IngressRoute
+same-namespace refs, @default forms, health-check-only consumers). Filed
+here as the follow-up candidate; the round-0 risk is closed by the
+dependsOn fix alone.
+
+**Machinery note:** the first two `review / review` runs cancelled in the
+debounce/concurrency legs (exit 127 on the vacuous "Verify review
+submitted" leg after a cancelled debounce — the same review-lane machinery
+class recorded in llmsafespaces worklog 1424 §7b); the third run completed
+clean and posted the round-0 verdict. No review content was lost.
