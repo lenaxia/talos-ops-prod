@@ -1,4 +1,13 @@
-# Worklog 0001 — litellm auth-storm guard (#2420 class 3, tsk-inky-nectar-squeals)
+# Worklog — litellm auth-storm guard (#2420 class 3, tsk-inky-nectar-squeals)
+
+**Dates:** 2026-12-20
+
+Naming note: the task charter's "NNNN_ sentinel" worklog is filed under THIS
+repo's worklog convention (`docs/worklog-YYYYMMDD-topic.md`) — the literal
+`NNNN_` prefix is the LLMSafeSpaces `worklogs/` discipline (a bot assigns
+numbers post-merge there; this repo has no numbering bot). Renamed from the
+first attempt's invented `docs/0001_2026-12-20_…` series so no later lane
+mistakes it for an existing convention.
 
 Lane: issue #2420 item 3 — "litellm auth storms via traefik ingress
 (unattributed principal)". Lane key `litellm-storm`; worktree
