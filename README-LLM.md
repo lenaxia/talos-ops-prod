@@ -284,11 +284,19 @@ spec:
 
 ### Ingress Flow
 
+Verified 2026-12-20 (see #2979 — read the client-IP note below before touching any IP-based rule):
+Cloudflare is **DNS-only** for these records (`cloudflare-ddns` writes the apex A record with
+`proxied:false`), and `networking/cloudflared`'s single ingress rule still targets the retired
+`ingress-nginx-controller` Service — so **no traffic traverses the Cloudflare Tunnel today**, and
+there is no `CF-Connecting-IP` header anywhere in the path.
+
 ```
 Internet / LAN
-    → Cloudflare Tunnel (external apps only)
-         OR
-    → Traefik LoadBalancer (192.168.5.12)
+    → DNS (Cloudflare, grey cloud) → WAN IP → router DNAT :443
+         (LAN devices and in-cluster pods resolve the PUBLIC WAN IP — there is no split-horizon
+          for *.thekao.cloud — so the router hairpins the connection and SNATs the source to the
+          LAN gateway address; the original client IP is gone before it reaches the cluster)
+    → Traefik LoadBalancer (192.168.5.12; DaemonSet + externalTrafficPolicy: Local)
         → Traefik middleware chains
             chain-no-auth          → rate-limit + secure-headers
             chain-authelia         → rate-limit + secure-headers + authelia forwardAuth
@@ -296,6 +304,27 @@ Internet / LAN
         → Authelia forwardAuth (http://authelia.networking.svc.cluster.local/api/authz/forward-auth)
         → Backend service
 ```
+
+### Client-IP Identity
+
+Never assume "the client IP" is meaningful at the edge. Current, verified state:
+
+- **Traefik** sets `X-Forwarded-For` to its own socket peer for untrusted peers, and *appends* to an
+  existing chain for peers listed in the entrypoint's `forwardedHeaders.trustedIPs`. That list
+  currently includes `10.69.0.0/16` — the entire pod CIDR —
+  so **any pod can spoof XFF** toward everything downstream. The Cloudflare CIDRs in the same list
+  are inert while the tunnel is unused.
+- **Authelia** has no `server.trusted_proxies`, so `access_control` rules with `networks:` match the
+  socket peer (a Traefik pod IP, inside `10.0.0.0/8` = the `private` network). Effect: the
+  "local network bypass" rules apply to *all* inbound traffic, from anywhere. `ai.thekao.cloud`
+  additionally bypasses Authelia unconditionally on its model paths (`^/v1/chat/completions`,
+  `^/api/.*`, …), so those endpoints are gated only by app-level credentials.
+- **LiteLLM** stores XFF in `LiteLLM_SpendLogs.requester_ip_address` because
+  `general_settings.use_x_forwarded_for: true` is set (#2976); without it the column is always the
+  Traefik pod IP. The whole header is stored verbatim, so read the client with
+  `split_part(requester_ip_address, ',', 1)`. Treat the column as **telemetry only** — it is
+  spoofable by in-cluster callers until `trustedIPs` is narrowed, so never pair it with
+  `general_settings.allowed_ips` or any other IP allow/deny list.
 
 ### Traefik Middleware Chains
 
@@ -440,7 +469,7 @@ NFS paths are defined as `NFS_*` variables in `cluster-settings.yaml`.
 | Cilium | kube-system | — | CNI + native LoadBalancer IPAM + L2 announcements |
 | cert-manager | cert-manager | — | TLS certificate management (Let's Encrypt) |
 | external-dns | networking | — | DNS record management (split-horizon) |
-| cloudflared | networking | — | Cloudflare Tunnel for external access |
+| cloudflared | networking | — | Cloudflare Tunnel — **carries no traffic today** (its only ingress rule targets the retired `ingress-nginx-controller` Service); see #2979 |
 | Kyverno | kyverno | — | Policy enforcement |
 | Reloader | kube-system | — | Auto-restarts pods on ConfigMap/Secret changes |
 | Prometheus stack | monitoring | — | Metrics (prometheus + alertmanager + grafana) |
