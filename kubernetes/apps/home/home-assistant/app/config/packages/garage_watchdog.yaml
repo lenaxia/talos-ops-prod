@@ -14,11 +14,13 @@
 # hot night, etc). The [Close garage] button reuses the CLOSE_GARAGE handler
 # from the presence_experience package.
 #
-# Bed sensors (Withings in_bed) act as a second wake path, gated: only
+# Bed sensors (the ESP32 pressure strip's bed_occupied_left / _right pads —
+# Mike left, Serena right; these replaced the Withings mats on 2026-12-20)
+# act as a second wake path, gated: only
 # 22:00–07:00, only with BOTH master bedroom lights off (ceiling dimmer and
-# the outlet lamp), and only when every AVAILABLE in-bed sensor has been on
+# the outlet lamp), and only when every AVAILABLE bed sensor has been on
 # for 20 minutes (afternoon nap, forgot the mode). Unavailable/unknown
-# sensors (e.g. a mat still offline) are excluded rather than blocking.
+# sensors (e.g. a pad still offline) are excluded rather than blocking.
 # Auto-close outside night mode requires BOTH sensors explicitly 'on' —
 # partial knowledge only earns an alert, never an automatic close.
 #
@@ -59,8 +61,8 @@ garage_watchdog:
           to: night
         - trigger: state
           entity_id:
-            - binary_sensor.master_bedroom_mikewithings_in_bed
-            - binary_sensor.master_bedroom_serenawithings_in_bed
+            - binary_sensor.master_bedroom_bed_presence_bed_occupied_left
+            - binary_sensor.master_bedroom_bed_presence_bed_occupied_right
           to: "on"
           for: "00:20:00"
         # re-evaluate once driveway activity settles
@@ -95,8 +97,8 @@ garage_watchdog:
         - condition: template
           value_template: >
             {% set beds = [
-               states('binary_sensor.master_bedroom_mikewithings_in_bed'),
-               states('binary_sensor.master_bedroom_serenawithings_in_bed')] %}
+               states('binary_sensor.master_bedroom_bed_presence_bed_occupied_left'),
+               states('binary_sensor.master_bedroom_bed_presence_bed_occupied_right')] %}
             {% set avail = beds | select('in', ['on', 'off']) | list %}
             {% set bed_window = now().hour >= 22 or now().hour < 7 %}
             {% set bedroom_dark = is_state('light.master_bedroom_lights', 'off')
@@ -109,8 +111,8 @@ garage_watchdog:
         - variables:
             auto_close_allowed: >
               {{ is_state('input_select.house_mode', 'night')
-                 or (is_state('binary_sensor.master_bedroom_mikewithings_in_bed', 'on')
-                     and is_state('binary_sensor.master_bedroom_serenawithings_in_bed', 'on')) }}
+                 or (is_state('binary_sensor.master_bedroom_bed_presence_bed_occupied_left', 'on')
+                     and is_state('binary_sensor.master_bedroom_bed_presence_bed_occupied_right', 'on')) }}
         - action: notify.send_message
           target:
             entity_id:

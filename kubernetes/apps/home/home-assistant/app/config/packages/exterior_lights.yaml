@@ -14,10 +14,11 @@
 #        case (only Mike or only Serena home) uniformly.
 #      - Suppressed while guests are over (guest_mode_active); the midnight
 #        cutoff still applies.
-#      - Floor-mattress nights: Mike's mat reads off, so the rule can't
-#        fire -> midnight fallback applies (known, accepted).
-#      - A dead/unavailable bed sensor (Serena's mat was offline a full
-#        week in Sep 2026) also falls through to midnight.
+#      - Floor-mattress nights: Mike's left pad reads unoccupied, so the rule
+#        can't fire -> midnight fallback applies (known, accepted).
+#      - A dead/unavailable bed sensor also falls through to midnight
+#        (Withings-era precedent: Serena's mat was offline a full week in
+#        Sep 2026; the ESP32 strip's pads replaced those mats 2026-12-20).
 #   2. AT 00:00 all exterior lights off, unconditionally (hard cutoff).
 #   3. MOTION LIGHTS (front door + garage only; no deck camera exists):
 #      armed ONLY once the exterior lights have gone out for the night —
@@ -77,12 +78,12 @@ exterior_lights:
         while guests are over; the midnight cutoff still applies.
       triggers:
         - trigger: state
-          entity_id: binary_sensor.master_bedroom_mikewithings_in_bed
+          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_left
           to: "on"
           for: "00:20:00"
           id: mike_bed
         - trigger: state
-          entity_id: binary_sensor.master_bedroom_serenawithings_in_bed
+          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
           to: "on"
           for: "00:20:00"
           id: serena_bed
@@ -108,16 +109,16 @@ exterior_lights:
             {% set ns = namespace(anyone=False, allAsleep=True) %}
             {% if is_state('person.mike_kao', 'home') %}
               {% set ns.anyone = True %}
-              {% if not (is_state('binary_sensor.master_bedroom_mikewithings_in_bed', 'on')
-                         and (now() - states.binary_sensor.master_bedroom_mikewithings_in_bed.last_changed)
+              {% if not (is_state('binary_sensor.master_bedroom_bed_presence_bed_occupied_left', 'on')
+                         and (now() - states.binary_sensor.master_bedroom_bed_presence_bed_occupied_left.last_changed)
                              .total_seconds() >= 1200) %}
                 {% set ns.allAsleep = False %}
               {% endif %}
             {% endif %}
             {% if is_state('person.serena', 'home') %}
               {% set ns.anyone = True %}
-              {% if not (is_state('binary_sensor.master_bedroom_serenawithings_in_bed', 'on')
-                         and (now() - states.binary_sensor.master_bedroom_serenawithings_in_bed.last_changed)
+              {% if not (is_state('binary_sensor.master_bedroom_bed_presence_bed_occupied_right', 'on')
+                         and (now() - states.binary_sensor.master_bedroom_bed_presence_bed_occupied_right.last_changed)
                              .total_seconds() >= 1200) %}
                 {% set ns.allAsleep = False %}
               {% endif %}

@@ -18,25 +18,31 @@
 #   OFF: motion clear 3 min / main lights on / both back in bed 5 min /
 #        blinds opened past 50% / PIR stuck on 30 min (watchdog). The
 #        asleep triggers only fire the fade when BOTH mats read in bed.
-#   - A mat ENTITY that disappears entirely (typo/removal) evaluates as
+#   - A pad ENTITY that disappears entirely (typo/removal) evaluates as
 #     in-bed (side stays dark) rather than out — distinct from the
 #     unavailable/unknown state handling above.
 #
-# Bed-sensor semantics (Withings mats, ~1 s register, can bounce on
-# roll-overs):
-#   - A person is "OUT" if their mat has been off for >= side_debounce
-#     (15 s), or the mat is unavailable/unknown (dead sensor never leaves
-#     a real walker in the dark). Consequences of the debounce: a mat that
-#     bounced off < 15 s ago (roll-over) counts as IN BED, so the sleeper's
+# Bed-sensor semantics (ESP32 pressure strip `master_bedroom_bed_presence`,
+# installed 2026-12-20: left pad = Mike, right pad = Serena; replaces the two
+# Withings mats). Each side publishes binary_sensor.<device>_bed_occupied_left
+# / _right (device_class: occupancy) plus raw left/right_pressure sensors; the
+# firmware applies its own unoccupied/occupied/trigger pressure hysteresis
+# (number.*_unoccupied_pressure, *_occupied_pressure, *_trigger_pressure) and a
+# Fast/Normal/Slow debounce ladder (select.<device>_response_speed).
+#   - A person is "OUT" if their pad has been off for >= side_debounce
+#     (15 s), or the pad is unavailable/unknown (a dead sensor never leaves
+#     a real walker in the dark). Consequences of the debounce: a pad that
+#     dropped off < 15 s ago (roll-over) counts as IN BED, so the sleeper's
 #     side stays dark; a REAL get-up is also "in bed" for the first 15 s,
 #     so their side starts dark and lights on the next PIR re-trigger
-#     (PIR fires repeatedly while walking). Drop side_debounce to 0 when
-#     bedside PIR/mmWave sensors are added under the nightstands.
+#     (PIR fires repeatedly while walking). Keep side_debounce > 0 unless
+#     select.*_response_speed is set to Fast, and drop it to 0 when bedside
+#     PIR/mmWave sensors are added under the nightstands.
 #   - The room PIR cannot see someone under covers, so the motion trigger
 #     itself is the primary roll-over guard.
-#   - "Unknown mover": motion while BOTH mats read in-bed (debounced)
+#   - "Unknown mover": motion while BOTH pads read occupied (debounced)
 #     lights nothing — protects sleepers from pet/false triggers. A real
-#     get-up resolves in seconds: the mat flips, continued motion
+#     get-up resolves in seconds: the pad flips, continued motion
 #     re-triggers, and the correct side lights.
 #
 # Manual override: input_boolean.master_bed_nightlight_auto off = stand down.
@@ -89,12 +95,12 @@ master_bed_nightlight:
         side_debounce: 15
         # -------------------------------------------------------------------
         serena_out: >
-          {% set mat = states.binary_sensor.master_bedroom_serenawithings_in_bed %}
+          {% set mat = states.binary_sensor.master_bedroom_bed_presence_bed_occupied_right %}
           {{ (mat.state == 'off'
               and (now() - mat.last_changed).total_seconds() >= side_debounce)
              or mat.state in ['unavailable', 'unknown'] }}
         mike_out: >
-          {% set mat = states.binary_sensor.master_bedroom_mikewithings_in_bed %}
+          {% set mat = states.binary_sensor.master_bedroom_bed_presence_bed_occupied_left %}
           {{ (mat.state == 'off'
               and (now() - mat.last_changed).total_seconds() >= side_debounce)
              or mat.state in ['unavailable', 'unknown'] }}
@@ -179,12 +185,12 @@ master_bed_nightlight:
           to: "on"
           id: main_lights
         - trigger: state
-          entity_id: binary_sensor.master_bedroom_serenawithings_in_bed
+          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
           to: "on"
           for: "00:05:00"
           id: serena_asleep
         - trigger: state
-          entity_id: binary_sensor.master_bedroom_mikewithings_in_bed
+          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_left
           to: "on"
           for: "00:05:00"
           id: mike_asleep
@@ -224,10 +230,10 @@ master_bed_nightlight:
                 - condition: and
                   conditions:
                     - condition: state
-                      entity_id: binary_sensor.master_bedroom_serenawithings_in_bed
+                      entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
                       state: "on"
                     - condition: state
-                      entity_id: binary_sensor.master_bedroom_mikewithings_in_bed
+                      entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_left
                       state: "on"
           then:
             - stop: "partner still up — leave the nightlight on"
