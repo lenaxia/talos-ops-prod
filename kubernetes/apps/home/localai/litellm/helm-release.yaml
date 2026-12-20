@@ -305,6 +305,24 @@ spec:
               database_connection_pool_limit: 10 # limit the number of database connections (10-20 is recommended)
               allow_requests_on_db_unavailable: True  # Allow requests even if DB is temporarily unavailable (VPC deployments)
 
+              # Client-IP attribution (2026-12-20): without this, SpendLogs.
+              # requester_ip_address is always the DIRECT socket peer, i.e. the
+              # Traefik pod IP for 100% of ingress traffic — useless for
+              # attribution. With it, litellm stores the X-Forwarded-For header
+              # instead (v1.83.14: proxy/litellm_pre_call_utils.py, the
+              # requester_ip_address block). Traefik is a DaemonSet with
+              # externalTrafficPolicy: Local and forwardedHeaders.trustedIPs
+              # scoped to 10.69.0.0/16 + Cloudflare ranges, so LAN/Tailscale
+              # clients are UNTRUSTED peers and Traefik overwrites XFF with the
+              # real source IP. Trust caveat: an in-cluster caller CAN spoof
+              # XFF (pod CIDR is trusted), so treat this column as telemetry
+              # only — never pair it with general_settings.allowed_ips or any
+              # other IP-based allow/deny list until trustedIPs is narrowed.
+              # The whole header string is stored verbatim, so proxy chains
+              # land as "client, proxy" — query the client with
+              # split_part(requester_ip_address, ',', 1).
+              use_x_forwarded_for: true
+
               enable_auto_tool_choice: true
               tool_call_parser: openai
 
