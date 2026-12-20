@@ -41,6 +41,9 @@ SEG_SERENA_HB = "light.master_bedroom_wled_master_bed_segment_1"
 SEG_SERENA_GROUND = "light.master_bedroom_wled_master_bed_segment_2"
 SEG_MIKE_HB = "light.master_bedroom_wled_master_bed_segment_3"
 ALL_SEGMENTS = [SEG_SERENA_HB, SEG_SERENA_GROUND, SEG_MIKE_HB]
+# The master entity covers every segment (incl. segment_4, which the
+# nightlight package does not manage); master_bed_wled.yaml drives this one.
+WLED_MAIN = "light.master_bedroom_wled_master_bed_main"
 
 LOCAL_TZ = ZoneInfo("America/Los_Angeles")
 

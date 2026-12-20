@@ -32,6 +32,9 @@ configMapGenerator:
       - config/packages/kitchen_plug_alerts.yaml
       - config/packages/laundry_motion.yaml
       - config/packages/rf_remote_wled.yaml
+      # Ambient sunset-on / bedtime-off for the bed WLED strip (master light;
+      # stands down when the nightlight auto toggle is enabled).
+      - config/packages/master_bed_wled.yaml
   - name: ha-custom-sentences
     files:
       - house.yaml=config/custom-sentences/house.yaml

@@ -1,0 +1,112 @@
+# =============================================================================
+# Master bed WLED ambient package — on at sunset, off when Serena settles
+# =============================================================================
+# Controls the WLED strip behind the bed as ONE light
+# (light.master_bedroom_wled_master_bed_main — the master entity covers every
+# segment, including segment_4, which the nightlight package does not know
+# about yet). Two owners exist for this hardware:
+#   - this package: ambient evening light with a bedtime off
+#   - master_bed_nightlight.yaml: motion-driven per-segment path lighting
+# They would fight each other, so everything here is gated on
+# input_boolean.master_bed_nightlight_auto being OFF (its shipped default).
+# Enable the nightlight and this package stands down automatically.
+#
+# ON : at sunset, 30% warm amber [255,160,0] — the nightlight's evening
+#      palette, so the room reads consistently either way. Fires regardless
+#      of bed state; add a bed condition here if sunset should stay dark
+#      when Serena is already in bed.
+# OFF: mirrors bedroom_blinds.yaml exactly — right pad (Serena) occupied for
+#      a CONTIGUOUS 20 minutes inside the 21:00-07:00 window, plus the 21:00
+#      re-arm that re-checks the same contiguity (why: an in-bed "for"
+#      trigger fires ONCE per continuous on-period, so a bedtime that
+#      completes its timer before 21:00 would otherwise never turn the
+#      lights off that night). Keep the trigger's "for" and the 1200s
+#      template constant equal, same as the blinds.
+#
+# Sensor semantics: ESP32 pressure strip `master_bedroom_bed_presence`, right
+# pad = Serena (see master_bed_nightlight.yaml for the full debounce model).
+# Note the asymmetry with the nightlight: lights-on automation treats
+# unavailable/unknown as "out of bed" (never leave a walker in the dark),
+# while this OFF automation requires a confirmed 'on' — an unavailable pad
+# never turns the ambient lights off (they stay until sunrise/morning
+# routines, and HomeAssistantDatabaseDisconnected-style sensor loss is
+# visible in the UI).
+# =============================================================================
+
+master_bed_wled:
+
+  automation:
+    # -------------------------------------------------------------------------
+    - id: master_bed_wled_on_sunset
+      alias: "MASTER BED: WLED ambient on at sunset"
+      description: >
+        Sunset: turn the whole bed WLED strip on as ambient light (30% warm
+        amber, the nightlight's evening palette).
+      triggers:
+        - trigger: sun
+          event: sunset
+      conditions:
+        # the motion-driven nightlight owns the strip when enabled
+        - condition: state
+          entity_id: input_boolean.master_bed_nightlight_auto
+          state: "off"
+        - condition: not
+          conditions:
+            - condition: state
+              entity_id: light.master_bedroom_wled_master_bed_main
+              state: "on"
+      actions:
+        - action: light.turn_on
+          target:
+            entity_id: light.master_bedroom_wled_master_bed_main
+          data:
+            brightness_pct: 30
+            rgb_color: [255, 160, 0]
+      mode: single
+
+    # -------------------------------------------------------------------------
+    - id: master_bed_wled_off_serena_in_bed
+      alias: "MASTER BED: WLED off when Serena in bed 20m (after 9pm)"
+      description: >
+        After 9pm (or overnight), turn the bed WLED strip off once Serena
+        (right pad) has been in bed continuously for 20 minutes — the same
+        trigger set, window and contiguity guard as the master blinds.
+      triggers:
+        - trigger: state
+          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
+          to: "on"
+          for: "00:20:00"
+        # re-arm: the bed path's 20-min trigger fired once, before the window
+        - trigger: time
+          at: "21:00:00"
+      conditions:
+        # the motion-driven nightlight owns the strip when enabled
+        - condition: state
+          entity_id: input_boolean.master_bed_nightlight_auto
+          state: "off"
+        - condition: or
+          conditions:
+            - condition: time
+              after: "21:00:00"
+            - condition: time
+              before: "07:00:00"
+        # contiguity check: pad on and last state change >= 20 min ago.
+        # Trivially true when the state trigger fires (timer just elapsed);
+        # guards the 21:00 re-arm against a <20-min-in-bed bedtime.
+        - condition: template
+          value_template: >
+            {{ is_state('binary_sensor.master_bedroom_bed_presence_bed_occupied_right', 'on')
+               and (now() - states.binary_sensor.master_bedroom_bed_presence_bed_occupied_right.last_changed)
+                   .total_seconds() >= 1200 }}
+        - condition: not
+          conditions:
+            - condition: state
+              entity_id: light.master_bedroom_wled_master_bed_main
+              state: "off"
+      actions:
+        - action: light.turn_off
+          target:
+            entity_id: light.master_bedroom_wled_master_bed_main
+          data:
+            transition: 3
+      mode: single
