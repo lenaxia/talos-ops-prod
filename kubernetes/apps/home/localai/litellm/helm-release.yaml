@@ -813,8 +813,16 @@ spec:
           hajimari.io/group: AI
           cert-manager.io/cluster-issuer: letsencrypt-production
           traefik.ingress.kubernetes.io/router.entrypoints: websecure
-          traefik.ingress.kubernetes.io/router.middlewares: 
-            networking-chain-authelia@kubernetescrd
+          # #2420 class 3 (design 0080 §1.3): the auth-storm guard chain —
+          # chain-authelia PLUS the per-source litellm rate limit
+          # (middlewares-litellm-rate-limit, networking/middlewares.yaml).
+          # Bounds the dead-key replay loop class at the edge (the
+          # 2026-12-14 incident: ~250 401s/2.5h from 9 external IPs replaying
+          # rotated-away keys against /v1). Rollback lever: revert this one
+          # annotation to networking-chain-authelia@kubernetescrd — the chain
+          # is additive, no middleware deletion needed.
+          traefik.ingress.kubernetes.io/router.middlewares:
+            networking-chain-authelia-litellm@kubernetescrd
         hosts:
           #- host: &uri ai.${SECRET_DEV_DOMAIN}
           - host: &uri ai.${SECRET_DEV_DOMAIN}

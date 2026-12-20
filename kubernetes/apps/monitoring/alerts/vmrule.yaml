@@ -204,6 +204,28 @@ spec:
           annotations:
             summary: "litellm ingress 401 burst — dead-key replay of leaked keys"
             description: "Identify ClientHost in traefik access logs and block at Cloudflare WAF; verify no valid-key consumer regressed (flux-system/litellm-key-rotator-state)."
+        - alert: LitellmEdgeRateLimitShed
+          # #2420 class 3 (design 0080 §1.3 Lane A phase 2): the correlation
+          # window ARMED on the post-guard signal. Once the ai. route sheds
+          # via middlewares-litellm-rate-limit (chain-authelia-litellm), a
+          # storm shows as ROUTER-level 429s — the shed requests never reach
+          # the litellm service, so LitellmAuthFailureBurst (service 401s)
+          # goes quiet exactly when the guard is working. This arm keeps the
+          # storm visible: a burst of 429s at the router = an unbounded-retry
+          # consumer IS present right now. addRoutersLabels is on (traefik
+          # helm-release), so the router label exists; router name for the
+          # Ingress-generated router matches .*litellm.* (home-litellm-*).
+          # First-run check (operator): curl the metrics entrypoint
+          # (exposed port 8082) and confirm a traefik_router_requests_total
+          # series with router=~".*litellm.*" exists before trusting this arm.
+          expr: sum(increase(traefik_router_requests_total{router=~".*litellm.*",code="429"}[15m])) > 20
+          for: 5m
+          labels:
+            severity: warning
+            component: security
+          annotations:
+            summary: "litellm edge rate limiter shedding — unbounded-retry consumer present"
+            description: "Traefik is shedding the ai. route at middlewares-litellm-rate-limit. Identify ClientHost in traefik access logs (real client IP — Cloudflare trustedIPs restore X-Forwarded-For), confirm it is a replay/retry loop (GET /v1/models key-validation or POST /v1/chat/completions), then block at Cloudflare WAF per the auth-storm attribution join in docs/litellm-key-rotation-runbook.md. Sustained legit-source shedding = the limiter is too tight: check the source against the 10/20 math in networking/middlewares.yaml before widening."
         - alert: NamespaceWithoutPodsLong
           # cheap generic canary: critical namespaces that went silent
           expr: sum(kube_pod_status_phase{namespace=~"networking|databases|utilities|storage",phase="Running"}) by (namespace) < 1
