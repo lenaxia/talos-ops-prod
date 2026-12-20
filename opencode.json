@@ -23,6 +23,8 @@
       "*": "deny",
       "git*": "allow",
       "gh*": "allow",
+      "kubectl*": "allow",
+      "talosctl*": "allow",
       "mkdir*": "allow",
       "cat*": "allow",
       "ls*": "allow",
