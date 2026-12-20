@@ -24,7 +24,7 @@ kubernetes/apps/home/
 │   └── kustomization.yaml                       # generates the ConfigMap
 └── home-assistant/app/
     └── config/
-        └── automations.yaml                    # Sonos TTS redirect (reference)
+        └── packages/voice_intents.yaml        # Sonos TTS redirect (git-deployed)
 ```
 
 **Device YAMLs are managed in the ESPHome UI**, not in git. They live on
@@ -152,8 +152,10 @@ Wyoming Whisper (STT) and Wyoming Piper (TTS).
 
 ### 7. Deploy the Sonos TTS redirect automation
 
-See `home-assistant/app/config/automations.yaml` for the YAML and
-deployment options (paste into HA UI vs ConfigMap mount).
+It lives in git at
+`home-assistant/app/config/packages/voice_intents.yaml` and is mounted into
+`/config/packages` by the `ha-packages` ConfigMap — edit the file, open a PR,
+Flux applies it and Reloader restarts the pod.
 
 ## Verifying
 
@@ -174,8 +176,9 @@ confirm the URL ends in `.mp3`. If it ends in `.flac`, the
 
 1. In the ESPHome UI, create a new device with the same shape as the
    kitchen YAML but with a different `name`/`friendly_name`.
-2. Add a new entry in `home-assistant/app/config/automations.yaml` with
-   the new `device_id` and Sonos entity.
+2. Add a new automation to
+   `home-assistant/app/config/packages/voice_intents.yaml` with the new
+   `device_id` and Sonos entity.
 
 ## Updating the FormatBCE base
 

@@ -1404,6 +1404,40 @@ If there are multiple services, exactly one must have `primary: true`. Ingresses
 
 ---
 
+## Home Assistant config ownership
+
+Home Assistant is the one workload whose application config is split across
+two places. Know which side you are editing before you touch it:
+
+| What | Where | Who writes it |
+|---|---|---|
+| Automations, scripts, `input_*` helpers, template entities, `intent_script` | `kubernetes/apps/home/home-assistant/app/config/packages/*.yaml` → ConfigMap `ha-packages` → `/config/packages` | **git / Flux only** |
+| Voice sentence samples | `…/app/config/custom-sentences/house.yaml` → `/config/custom_sentences/en` | git / Flux only |
+| LDAP auth script, `openai/` overrides | ConfigMaps in the same kustomization | git / Flux only |
+| Automations **created in the UI** (none as of 2026-12-20 — see rule 1), entity/device/area registries, UI-created scenes and scripts, dashboards, HACS-installed `custom_components`, `secrets.yaml`, Z-Wave inclusion data | `/config` on the Longhorn PVC | HA UI only |
+
+Rules:
+
+1. **No UI-owned mirror files.** `app/config/automations.yaml` was deleted on
+   2026-12-20 — it was a hand-kept copy of `/config/automations.yaml` and it
+   rotted by construction. All 52 automations now ship from `packages/`
+   (44 already did, 8 were UI-only); `configuration.yaml` on the PVC keeps
+   `automation: !include automations.yaml`, so the live file must be *empty*,
+   not deleted, and the 8 automations that used to live in it must be deleted
+   in Settings → Automations.
+2. **Keep `id:` and `alias:` stable** when editing a package — traces, the
+   entity registry and dashboard references key off them.
+3. Adding a package means adding it to the `ha-packages` `configMapGenerator`
+   in `app/kustomization.yaml`, or Flux never sees it. Watch total ConfigMap
+   size (~160 KB today; the etcd payload ceiling is ~1 MiB).
+4. `/config` is snapshotted to the NAS kopia repo nightly
+   (`home-assistant-config-home-assistant-0-snap`). The PVC-only state above —
+   especially Z-Wave inclusion data and the HACS components `heatpump.yaml`
+   and the voice stack depend on — is the only copy, so kopia is the recovery
+   path, not git.
+
+---
+
 ## Secrets and OPSEC
 
 ### CRITICAL: Never expose secret values to an LLM

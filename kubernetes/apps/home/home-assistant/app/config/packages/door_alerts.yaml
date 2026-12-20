@@ -1,0 +1,117 @@
+# =============================================================================
+# Door alert package (UI-owned -> GitOps, migrated 2026-12-20)
+# =============================================================================
+# Push notifications for the two contact sensors the household actually
+# asks about: the front door (Reolink/ intrusion sensor) and the garage
+# entry door. Both fire on both edges and post to both phones.
+#
+# Migrated verbatim from the UI store (/config/automations.yaml). The ids and
+# aliases are preserved on purpose: automation traces, the entity registry
+# entries and any dashboard/voice references keep working.
+#
+# CUTOVER (one-time): delete the two matching automations in Settings ->
+# Automations after this package lands, or the UI copies and these YAML
+# copies compete for the same entity ids.
+#
+# Tuning:
+#   - Phones: notify.device_phone_app_serena + notify.rosebud_8_ha_app.
+#   - Front door sensor is binary_sensor.front_door_intrusion (an intrusion
+#     class, not a door class — that is not a mistake, it is what the Reolink
+#     contact sensor exposes).
+# =============================================================================
+
+door_alerts:
+
+  automation:
+    - id: '1725206826847'
+      alias: 'Front Door: Open/Closed Notifications'
+      description: Notify only when the front door opens/closes
+      triggers:
+      - entity_id: binary_sensor.front_door_intrusion
+        from: 'off'
+        to: 'on'
+        trigger: state
+      - entity_id: binary_sensor.front_door_intrusion
+        from: 'on'
+        to: 'off'
+        trigger: state
+      conditions: []
+      actions:
+      - choose:
+        - conditions:
+          - condition: state
+            entity_id: binary_sensor.front_door_intrusion
+            state: 'on'
+          sequence:
+          - data:
+              message: 🚪 Front Door is OPEN
+            action: notify.send_message
+            target:
+              entity_id: notify.device_phone_app_serena
+          - data:
+              message: 🚪 Front Door is OPEN
+            action: notify.send_message
+            target:
+              entity_id: notify.rosebud_8_ha_app
+        - conditions:
+          - condition: state
+            entity_id: binary_sensor.front_door_intrusion
+            state: 'off'
+          sequence:
+          - data:
+              message: ✅ Front Door is CLOSED
+            action: notify.send_message
+            target:
+              entity_id: notify.device_phone_app_serena
+          - data:
+              message: ✅ Front Door is CLOSED
+            action: notify.send_message
+            target:
+              entity_id: notify.rosebud_8_ha_app
+      mode: single
+    - id: '1764545816552'
+      alias: 'Garage Entry: Open/Closed Notifications'
+      description: Notify when the garage entry door status changes
+      triggers:
+      - entity_id: binary_sensor.garage_entry_intrusion
+        from: 'off'
+        to: 'on'
+        trigger: state
+      - entity_id: binary_sensor.garage_entry_intrusion
+        from: 'on'
+        to: 'off'
+        trigger: state
+      conditions: []
+      actions:
+      - choose:
+        - conditions:
+          - condition: state
+            entity_id: binary_sensor.garage_entry_intrusion
+            state: 'on'
+          sequence:
+          - data:
+              message: 🚪 Garage Entry Door is OPEN
+            action: notify.send_message
+            target:
+              entity_id: notify.device_phone_app_serena
+          - data:
+              message: 🚪 Garage Entry Door is OPEN
+            action: notify.send_message
+            target:
+              entity_id: notify.rosebud_8_ha_app
+        - conditions:
+          - condition: state
+            entity_id: binary_sensor.garage_entry_intrusion
+            state: 'off'
+          sequence:
+          - data:
+              message: ✅ Garage Entry Door is CLOSED
+            action: notify.send_message
+            target:
+              entity_id: notify.device_phone_app_serena
+          - data:
+              message: ✅ Garage Entry Door is CLOSED
+            action: notify.send_message
+            target:
+              entity_id: notify.rosebud_8_ha_app
+      mode: single

@@ -36,8 +36,9 @@
 #      motion-on and the garage-door flash pulse cannot disarm
 #      themselves. Re-armed by the next all-out arm event.
 #
-# Coexists with the UI automation "Exterior Lights: Sunset & Sunrise"
-# (dusk-on baseline at sunset-30m, all-off at sunrise+15m). The latch is
+# Coexists with the dusk-on baseline automation "Exterior Lights: Sunset &
+# Sunrise" (migrated out of the UI store into this package on 2026-12-20, so
+# the baseline and the night rules now live in one file). The latch is
 # what keeps the motion rules from fighting that baseline (2026-10-04
 # bug: motion-off kept killing the dusk-on lights all evening). Edge
 # cases (documented, accepted): a motion-lit light killed by a later
@@ -371,4 +372,44 @@ exterior_lights:
         - action: switch.turn_off
           target:
             entity_id: switch.s2_on_off_switch
+      mode: single
+
+    # -------------------------------------------------------------------------
+    # Dusk-on baseline, migrated from the UI store (/config/automations.yaml)
+    # on 2026-12-20. The night rules above are written assuming this keeps the
+    # three fixtures ON from sunset-30m until sunrise+15m — that is exactly why
+    # motion arming is one-way and latch-based instead of derived from the
+    # current light states. CUTOVER (one-time): delete the UI copy of
+    # "Exterior Lights: Sunset & Sunrise" once this package lands.
+    - id: '1762235354881'
+      alias: 'Exterior Lights: Sunset & Sunrise'
+      description: Exterior lights on 30 min before sunset, off 15 min after sunrise
+      triggers:
+        - event: sunset
+          offset: -00:30:00
+          id: sunset
+          trigger: sun
+        - event: sunrise
+          offset: +00:15:00
+          id: sunrise
+          trigger: sun
+      actions:
+        - choose:
+            - conditions:
+                - condition: trigger
+                  id: sunset
+              sequence:
+                - action: switch.turn_on
+                  target:
+                    entity_id: &exterior_light_group
+                      - switch.exterior_lights_2
+                      - switch.on_off_switch
+                      - switch.s2_on_off_switch
+            - conditions:
+                - condition: trigger
+                  id: sunrise
+              sequence:
+                - action: switch.turn_off
+                  target:
+                    entity_id: *exterior_light_group
       mode: single
