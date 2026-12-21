@@ -174,11 +174,11 @@ spec:
       # runtimes/base. The per-arch binary sha256s resolve at controller
       # startup from the image index annotations (stamped by CI's
       # merge-agentd job) — do NOT set binarySHA256*.
-      # Digest source: release v0.44.58 (the presence publication chunks — the 1091-row blind-wholesale class live at scale #2452; + the session accumulation's hard cap counting archived, the owner's ruling) — digest source verified from the release workflow's merge-manifest job logs.
+      # Digest source: release v0.44.59 (the session quota model — the top-level cap 75 + the worker cap 25 with the dispatch eviction and the reconciliation sweep, #2459; + the exec-transport seam's swap race guarded) — digest source verified from the release workflow's merge-manifest job logs.
       agentdSidecar:
         enabled: true
       agentdDelivery:
-        image: ghcr.io/lenaxia/llmsafespaces/agentd@sha256:04bfca8bb460e50a8ed4833ca6a3c6df0d9a6a6b7ffb9a3030fcddc2ebd6e6d9
+        image: ghcr.io/lenaxia/llmsafespaces/agentd@sha256:a777dd9a0a1e22309dbfe405a554d3e76780195bf5f1ef0f21c46145ed4d29c3
         # #2203 re-soak activation REVERT (the once-only discipline): the
         # Rolling key (ops #2952, the owner's GO on option a′) activated the
         # fleet for the re-soak window (04:12–04:25Z, 3 of 4 active
@@ -192,7 +192,7 @@ spec:
       # mounts this digest-pinned image volume at /opencode and the
       # supervisor sha256-verifies before spawn (exit 83/84 →
       # OpencodeVerified condition). Render fails without it — by design.
-      # Digest source: release v0.44.58 (the presence publication chunks — the 1091-row blind-wholesale class live at scale #2452; + the session accumulation's hard cap counting archived, the owner's ruling) — digest source verified from the release workflow's merge-manifest job logs.
+      # Digest source: release v0.44.59 (the session quota model — the top-level cap 75 + the worker cap 25 with the dispatch eviction and the reconciliation sweep, #2459; + the exec-transport seam's swap race guarded) — digest source verified from the release workflow's merge-manifest job logs.
       # v0.44.19 re-pins the runtime onto opencode 1.18.35 (the 1.18.x line's
       # latest, past the v1.18.16–.18 v1-DB-bad window) — the repo-side fix
       # for the 2026-11-20 emergency revert: 1.19.5 broke the legacy
@@ -204,15 +204,15 @@ spec:
       # binary ⇒ no swap; the #2100 fix rides to workspace pods with this
       # roll). Re-pin to 1.19+ only after the /api/* migration lands.
       opencodeDelivery:
-        image: ghcr.io/lenaxia/llmsafespaces/opencode@sha256:660521ad13eeabf756c9965611e9c4dc975f935786826279a1e7eca9b4ca5b44
+        image: ghcr.io/lenaxia/llmsafespaces/opencode@sha256:a8876764bca4345d8a255300fe78fb33b86fb3821fb1529df214cf85285cc9a0
       # ── Pi overlay delivery (design 0053 §5.4, MANDATORY from v0.44.15) ──
       # The second-harness pi overlay joins the delivery-pin set; the
       # 0.44.15 chart's render gate requires a digest-pinned pi image
       # (no baked fallback exists). Image-only form per the merge-pi
       # canonical print — do NOT set binarySHA256* (index annotations).
-      # Digest source: release v0.44.58 (the presence publication chunks — the 1091-row blind-wholesale class live at scale #2452; + the session accumulation's hard cap counting archived, the owner's ruling) — digest source verified from the release workflow's merge-manifest job logs.
+      # Digest source: release v0.44.59 (the session quota model — the top-level cap 75 + the worker cap 25 with the dispatch eviction and the reconciliation sweep, #2459; + the exec-transport seam's swap race guarded) — digest source verified from the release workflow's merge-manifest job logs.
       piDelivery:
-        image: ghcr.io/lenaxia/llmsafespaces/pi@sha256:002f143e490542b0e326148621e58b2b0c64a96b00c2c8aa323fbeb80941234c
+        image: ghcr.io/lenaxia/llmsafespaces/pi@sha256:a79e6be1a479f086bac6fbb06030d09bbe664cd11f4bb268e86dce6deeb46cea
       # InferenceRelay router enabled; fleet (cloud VMs) is NOT provisioned.
       # The relay-router Deployment renders in this namespace and the
       # controller's InferenceRelay reconciler starts, but no InferenceRelay
