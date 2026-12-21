@@ -22,7 +22,7 @@
 #
 # F1  WALK-IN (on_motion_empty_bed)
 #     motion + dark (after sunset & before sunrise) + bed empty
-#     (both pads not 'on', evaluated the instant they report) + strip off
+#     (both pads not 'on' for >= 2 s — bounce filter) + strip off
 #     -> strip 20% orange-yellow [255,170,50]
 #
 # F2  GOODNIGHT (goodnight)
@@ -59,13 +59,13 @@
 # Sensor semantics: ESP32 pressure strip `master_bedroom_bed_presence`, left
 # pad = Mike, right pad = Serena. Motion source: the room PIR.
 #
-# DEBOUNCE OWNERSHIP: there is deliberately NO HA-side pad debounce. The
-# firmware already applies pressure hysteresis (number.*_unoccupied/
-# occupied/trigger_pressure) and a response-speed ladder
-# (select.*_response_speed); stacking a 15 s HA debounce on top meant the
-# room lit 15 s after the sleeper's feet hit the floor — they were already
-# at the bathroom in the dark. HA reacts the instant the pads report; tune
-# roll-over filtering on the device.
+# DEBOUNCE OWNERSHIP: the HA-side pad debounce is 2 s — a bounce filter for
+# electrical flapping, nothing more. Roll-over hysteresis (a sleeper lifting
+# a pad mid-turn) lives in the firmware's pressure thresholds
+# (number.*_unoccupied/occupied/trigger_pressure) and response-speed ladder
+# (select.*_response_speed); tune it there. The earlier 15 s HA debounce made
+# the room light 15 s after your feet hit the floor — you were already at
+# the bathroom in the dark.
 # =============================================================================
 
 master_bed_wled:
@@ -89,12 +89,23 @@ master_bed_wled:
         - condition: sun
           after: sunset
           before: sunrise
-        # bed empty: both pads report not-'on' — reacted to instantly; the
-        # firmware's pressure hysteresis owns roll-over filtering
+        # bed empty: both pads not 'on', with a 2 s bounce filter — the
+        # instant they have been clear for 2 s the room lights
         - condition: template
           value_template: >
-            {{ states('binary_sensor.master_bedroom_bed_presence_bed_occupied_left') != 'on'
-               and states('binary_sensor.master_bedroom_bed_presence_bed_occupied_right') != 'on' }}
+            {% set bounce = 2 %}
+            {% set ns = namespace(empty=true) %}
+            {% for pad in [
+                 'binary_sensor.master_bedroom_bed_presence_bed_occupied_left',
+                 'binary_sensor.master_bedroom_bed_presence_bed_occupied_right'] %}
+              {% set mat = states[pad] %}
+              {% if mat.state == 'on'
+                  or (mat.state == 'off'
+                      and (now() - mat.last_changed).total_seconds() < bounce) %}
+                {% set ns.empty = false %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.empty }}
         - condition: not
           conditions:
             - condition: state
@@ -228,11 +239,13 @@ master_bed_wled:
           entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
           from: "on"
           to: "off"
+          for: "00:02"
           id: got_up_right
         - trigger: state
           entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_left
           from: "on"
           to: "off"
+          for: "00:02"
           id: got_up_left
         - trigger: state
           entity_id: binary_sensor.motion_sensor_gen2_motion_detection

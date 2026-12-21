@@ -165,16 +165,22 @@ async def test_walkin_blocked_when_someone_is_in_bed(hass, wled_calls, freezer):
     assert wled_calls["on"] == []
 
 
-async def test_walkin_reacts_the_moment_the_pad_clears(hass, wled_calls, freezer):
-    """No HA-side debounce: pads say empty + motion in the same instant ->
-    lights come on immediately. (The firmware's pressure hysteresis owns
-    roll-over filtering; a 15 s HA debounce left you walking to the
-    bathroom in the dark.)"""
+async def test_walkin_fires_after_the_2s_bounce(hass, wled_calls, freezer):
+    """Pads clear -> motion: the 2 s bounce filter holds at first, then the
+    room lights. (Roll-over filtering itself lives in the firmware's
+    pressure hysteresis; this only kills electrical flapping.)"""
     await arm(hass, freezer, local(15), serena_pad="on")
 
     await walk_to(hass, freezer, local(21))
     hass.states.async_set(SERENA_MAT, "off")  # out of bed NOW
     await fire_motion(hass)                   # motion the same instant
+    await tick(hass, freezer, 2)
+    assert wled_calls["on"] == [], "inside the 2 s bounce window"
+
+    hass.states.async_set(PIR, "off")
+    await hass.async_block_till_done()
+    await tick(hass, freezer, 3)              # pads empty > 2 s
+    await fire_motion(hass)
     await tick(hass, freezer, 2)
 
     assert len(wled_calls["on"]) == 1
@@ -424,6 +430,23 @@ async def test_night_run_return_requires_active_run(hass, wled_calls, freezer):
 
     assert wled_calls["on"] == []
     assert wled_calls["off"] == []
+
+
+async def test_night_run_getup_bounce_filter(hass, wled_calls, freezer):
+    """The 2 s bounce filter on the get-up edge: a real transition fires
+    once the pad has been clear for 2 s; shorter flutter never lights."""
+    await arm(hass, freezer, local(15), serena_pad="on", mike_pad="on")
+
+    await walk_to(hass, freezer, local(21, 30))
+    hass.states.async_set(SERENA_MAT, "off")  # get-up edge
+    await hass.async_block_till_done()
+    await tick(hass, freezer, 1)              # inside the 2 s window
+    assert wled_calls["on"] == []
+
+    await tick(hass, freezer, 2)              # 2 s clear -> fires
+    await tick(hass, freezer, 2)
+    assert len(wled_calls["on"]) == 1
+    assert wled_calls["on"][0].data["brightness_pct"] == 5
 
 
 async def test_night_run_unavailable_pad_starts_nothing(hass, wled_calls, freezer):
