@@ -1,6 +1,5 @@
 # =============================================================================
-# Master bed WLED ambient package — motion-lit at night, off once someone
-# settles
+# Master bed WLED ambient package — the bedtime state machine
 # =============================================================================
 # Controls the WLED strip behind the bed as ONE light
 # (light.master_bedroom_wled_master_bed_main — the master entity covers every
@@ -12,32 +11,62 @@
 # input_boolean.master_bed_nightlight_auto being OFF (its shipped default).
 # Enable the nightlight and this package stands down automatically.
 #
-# ON : motion in the room during the dark hours (after sunset, before
-#      sunrise) while the BED IS EMPTY — both pads have been off >= 15 s or
-#      read unavailable/unknown (a dead pad counts as empty here: ambient
-#      light must never be stuck off when someone is actually moving around;
-#      the PIR under-covers problem means a sleeping person rarely fires
-#      motion anyway). Soft glow: 20% orange-yellow [255,170,50].
-#      NOTE the literal spec: if ONE partner is in bed and the other is up,
-#      the bed is not empty and these lights stay off — the nightlight
-#      (per-side segments) is the answer for that case.
-# OFF: the FIRST person to have been in bed CONTINUOUSLY for 20 minutes —
-#      either pad, whichever settles first. No time window: these lights can
-#      only be on if this package turned them on, so the off trigger is a
-#      no-op outside its own on-period (the "not off" guard). A pad that
-#      flaps resets its 20-minute timer (the "for" requires continuous on).
-#      An unavailable pad never fires it — a dead sensor leaves the lights
-#      on rather than going dark (deliberate asymmetry with the nightlight).
+# Entities:
+#   strip        light.master_bedroom_wled_master_bed_main
+#   room lights  light.master_bedroom_lights        (the "main" lights)
+#   motion       binary_sensor.motion_sensor_gen2_motion_detection (room PIR)
+#   pads         binary_sensor.master_bedroom_bed_presence_bed_occupied_left
+#                 (Mike) / ..._right (Serena)
+#   blinds       cover.master_blinds
+#   night window 21:00-07:00 ("past bedtime" — same window as the blinds;
+#                 edit both the time conditions below if it moves)
+#
+# THE FOUR FLOWS
+#
+# F1  WALK-IN (on_motion_empty_bed)
+#     motion + dark (after sunset & before sunrise) + bed empty
+#     (both pads off >= 15 s or unavailable) + strip off
+#     -> strip 20% orange-yellow [255,170,50]
+#
+# F2  GOODNIGHT (goodnight)
+#     the main room lights turn OFF after someone has been in bed
+#     CONTINUOUSLY for >= 20 min (reading / winding down with the room
+#     lights on) inside the night window
+#     -> close the master blinds, then strip off after a 5-minute wind-down
+#     This replaces the old "first pad occupied 20 min -> strip off"
+#     automation: while the STRIP is on, the 20-min settled-timer does not
+#     run — strip on means the person is likely still awake — so the strip
+#     now only goes off through this sequence, the night-run return below,
+#     or manually.
+#
+# F3  NIGHT RUN (night_run + night_run_return)
+#     baseline: BOTH pads occupied + strip off + past bedtime
+#     a pad goes occupied -> unoccupied  -> strip 5% red [255,0,0]
+#     motion while the strip is on       -> strip 10% red
+#     that person returns to bed         -> after 1 min strip 5% red,
+#                                           after 2 min strip off
+#     (two automations so room motion cannot restart the return countdown)
+#
+# CORNERS (deliberate, flagged for review):
+#   - In bed with the strip on and the main lights never on: nothing turns
+#     the strip off (per the no-timer-while-strip-on rule). Turn it off by
+#     voice/UI, or ask for a failsafe.
+#   - Single-occupancy nights: the night-run glow requires BOTH pads to have
+#     been occupied before the get-up (literal spec).
+#   - A pad going unavailable mid-night fires nothing here (only a clean
+#     occupied->unoccupied transition does).
 #
 # Sensor semantics: ESP32 pressure strip `master_bedroom_bed_presence`, left
 # pad = Mike, right pad = Serena (full debounce model in
 # master_bed_nightlight.yaml). Motion source: the room PIR the nightlight
-# uses.
+# uses. Pad-off for >= 15 s counts as "up" everywhere (roll-over debounce).
 # =============================================================================
 
 master_bed_wled:
 
   automation:
+    # -------------------------------------------------------------------------
+    # F1 — walk-in: motion in the dark, bed empty
     # -------------------------------------------------------------------------
     - id: master_bed_wled_on_motion_empty_bed
       alias: "MASTER BED: WLED on — motion in the dark, bed empty"
@@ -58,8 +87,8 @@ master_bed_wled:
         - condition: sun
           after: sunset
           before: sunrise
-        # bed empty: each pad off for >= 15 s (roll-over debounce, same
-        # constant as the nightlight) or unavailable/unknown
+        # bed empty: each pad off for >= 15 s (roll-over debounce) or
+        # unavailable/unknown
         - condition: template
           value_template: >
             {% set side_debounce = 15 %}
@@ -90,38 +119,191 @@ master_bed_wled:
       mode: single
 
     # -------------------------------------------------------------------------
-    - id: master_bed_wled_off_first_person_settled
-      alias: "MASTER BED: WLED off — first person in bed 20m"
+    # F2 — goodnight: room lights off after 20+ min in bed
+    # -------------------------------------------------------------------------
+    - id: master_bed_wled_goodnight
+      alias: "MASTER BED: goodnight — room lights off after 20m in bed"
       description: >
-        Whichever pad (Mike or Serena) reads occupied continuously for 20
-        minutes first turns the strip off. No time window: the lights can
-        only be on if the on-automation lit them, so this is a no-op
-        otherwise.
+        Someone winding down in bed (main room lights on, in bed >= 20
+        minutes) turns the room lights off: close the master blinds and let
+        the bed strip glow for 5 more minutes, then off.
       triggers:
         - trigger: state
-          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
-          to: "on"
-          for: "00:20:00"
-          id: serena_settled
-        - trigger: state
-          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_left
-          to: "on"
-          for: "00:20:00"
-          id: mike_settled
+          entity_id: light.master_bedroom_lights
+          from: "on"
+          to: "off"
       conditions:
         # the motion-driven nightlight owns the strip when enabled
         - condition: state
           entity_id: input_boolean.master_bed_nightlight_auto
           state: "off"
+        # past bedtime window
+        - condition: or
+          conditions:
+            - condition: time
+              after: "21:00:00"
+            - condition: time
+              before: "07:00:00"
+        # someone settled: EITHER pad continuously occupied >= 20 min at the
+        # moment the room lights die
+        - condition: template
+          value_template: >
+            {% set ns = namespace(settled=false) %}
+            {% for pad in [
+                 'binary_sensor.master_bedroom_bed_presence_bed_occupied_left',
+                 'binary_sensor.master_bedroom_bed_presence_bed_occupied_right'] %}
+              {% set mat = states[pad] %}
+              {% if mat.state == 'on'
+                  and (now() - mat.last_changed).total_seconds() >= 1200 %}
+                {% set ns.settled = true %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.settled }}
+        # nothing to do if the blinds are already closed
         - condition: not
           conditions:
             - condition: state
-              entity_id: light.master_bedroom_wled_master_bed_main
-              state: "off"
+              entity_id: cover.master_blinds
+              state: closed
       actions:
+        - action: cover.close_cover
+          target:
+            entity_id: cover.master_blinds
+        # wind-down glow before the strip dies
+        - delay: "00:05:00"
         - action: light.turn_off
           target:
             entity_id: light.master_bedroom_wled_master_bed_main
           data:
             transition: 3
-      mode: single
+      mode: restart
+
+    # -------------------------------------------------------------------------
+    # F3a — night run: get-up lights 5% red, motion escalates to 10%
+    # -------------------------------------------------------------------------
+    - id: master_bed_wled_night_run
+      alias: "MASTER BED: night run — get-up glow, motion escalates"
+      description: >
+        Past bedtime with both pads occupied and the strip off: one pad going
+        unoccupied lights the strip 5% red; motion while the strip is on
+        escalates it to 10% red.
+      triggers:
+        - trigger: state
+          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
+          from: "on"
+          to: "off"
+          id: got_up_right
+        - trigger: state
+          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_left
+          from: "on"
+          to: "off"
+          id: got_up_left
+        - trigger: state
+          entity_id: binary_sensor.motion_sensor_gen2_motion_detection
+          to: "on"
+          id: motion
+      conditions:
+        # the motion-driven nightlight owns the strip when enabled
+        - condition: state
+          entity_id: input_boolean.master_bed_nightlight_auto
+          state: "off"
+        # past bedtime window
+        - condition: or
+          conditions:
+            - condition: time
+              after: "21:00:00"
+            - condition: time
+              before: "07:00:00"
+      actions:
+        - choose:
+            # get-up: the OTHER pad is still occupied (both were in bed) and
+            # the strip is off
+            - conditions:
+                - condition: trigger
+                  id:
+                    - got_up_right
+                    - got_up_left
+                - condition: template
+                  value_template: >
+                    {% if trigger.id == 'got_up_right' %}
+                      {{ is_state('binary_sensor.master_bedroom_bed_presence_bed_occupied_left', 'on') }}
+                    {% else %}
+                      {{ is_state('binary_sensor.master_bedroom_bed_presence_bed_occupied_right', 'on') }}
+                    {% endif %}
+                - condition: state
+                  entity_id: light.master_bedroom_wled_master_bed_main
+                  state: "off"
+              sequence:
+                - action: light.turn_on
+                  target:
+                    entity_id: light.master_bedroom_wled_master_bed_main
+                  data:
+                    brightness_pct: 5
+                    rgb_color: [255, 0, 0]
+            # motion only escalates an ACTIVE night run (strip already on)
+            - conditions:
+                - condition: trigger
+                  id: motion
+                - condition: state
+                  entity_id: light.master_bedroom_wled_master_bed_main
+                  state: "on"
+              sequence:
+                - action: light.turn_on
+                  target:
+                    entity_id: light.master_bedroom_wled_master_bed_main
+                  data:
+                    brightness_pct: 10
+                    rgb_color: [255, 0, 0]
+      mode: restart
+
+    # -------------------------------------------------------------------------
+    # F3b — night run return: back in bed -> 1 min -> 5% red -> 2 min -> off
+    # -------------------------------------------------------------------------
+    - id: master_bed_wled_night_run_return
+      alias: "MASTER BED: night run return — fade out over 2 minutes"
+      description: >
+        Whoever got up is back in bed (their pad re-arms) while the strip is
+        red: one minute later drop to 5% red, one minute after that off.
+        Separate automation so room motion cannot restart the countdown.
+      triggers:
+        - trigger: state
+          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
+          from: "off"
+          to: "on"
+          id: back_right
+        - trigger: state
+          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_left
+          from: "off"
+          to: "on"
+          id: back_left
+      conditions:
+        # the motion-driven nightlight owns the strip when enabled
+        - condition: state
+          entity_id: input_boolean.master_bed_nightlight_auto
+          state: "off"
+        # past bedtime window
+        - condition: or
+          conditions:
+            - condition: time
+              after: "21:00:00"
+            - condition: time
+              before: "07:00:00"
+        # only meaningful during an active night run
+        - condition: state
+          entity_id: light.master_bedroom_wled_master_bed_main
+          state: "on"
+      actions:
+        - delay: "00:01:00"
+        - action: light.turn_on
+          target:
+            entity_id: light.master_bedroom_wled_master_bed_main
+          data:
+            brightness_pct: 5
+            rgb_color: [255, 0, 0]
+        - delay: "00:01:00"
+        - action: light.turn_off
+          target:
+            entity_id: light.master_bedroom_wled_master_bed_main
+          data:
+            transition: 3
+      mode: restart
