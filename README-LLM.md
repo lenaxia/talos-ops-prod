@@ -1422,8 +1422,9 @@ Rules:
 1. **No UI-owned mirror files.** `app/config/automations.yaml` was deleted on
    2026-12-20 — it was a hand-kept copy of `/config/automations.yaml` and it
    rotted by construction. All 54 automations now ship from `packages/`
-   (52 pre-existing that day — 44 already in packages, 8 migrated from the
-   file, never UI-created — plus 2 new in `master_bed_wled.yaml`);
+   (52 existed that day — 44 already in packages, 8 migrated from the file,
+   never UI-created; 2026-12-21 removed the 2 nightlight automations with
+   their package and added 4 in `master_bed_wled.yaml`);
    `configuration.yaml`
    on the PVC keeps `automation: !include automations.yaml`, so the live file
    must be *empty* (`[]`), not deleted — it is, since 2026-12-20. Verified in

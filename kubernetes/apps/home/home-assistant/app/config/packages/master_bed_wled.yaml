@@ -3,13 +3,10 @@
 # =============================================================================
 # Controls the WLED strip behind the bed as ONE light
 # (light.master_bedroom_wled_master_bed_main — the master entity covers every
-# segment, including segment_4, which the nightlight package does not know
-# about yet). Two owners exist for this hardware:
-#   - this package: ambient lighting, presence-driven
-#   - master_bed_nightlight.yaml: motion-driven PER-SEGMENT path lighting
-# They would fight each other, so everything here is gated on
-# input_boolean.master_bed_nightlight_auto being OFF (its shipped default).
-# Enable the nightlight and this package stands down automatically.
+# segment). This package is the strip's SOLE owner since 2026-12-21, when the
+# per-segment nightlight package (master_bed_nightlight.yaml) was removed:
+# its motion-driven path lighting is replaced by the night-run flow below,
+# and the input_boolean.master_bed_nightlight_auto gate died with it.
 #
 # Entities:
 #   strip        light.master_bedroom_wled_master_bed_main
@@ -25,7 +22,7 @@
 #
 # F1  WALK-IN (on_motion_empty_bed)
 #     motion + dark (after sunset & before sunrise) + bed empty
-#     (both pads off >= 15 s or unavailable) + strip off
+#     (both pads not 'on', evaluated the instant they report) + strip off
 #     -> strip 20% orange-yellow [255,170,50]
 #
 # F2  GOODNIGHT (goodnight)
@@ -43,7 +40,10 @@
 #     automation: that timer keyed on the strip, which was wrong.
 #
 # F3  NIGHT RUN (night_run + night_run_return)
-#     baseline: BOTH pads occupied + strip off + past bedtime
+#     baseline: the bed was occupied by a SETTLED sleeper (the pad that
+#     flips off had been continuously occupied >= 10 min — covers both-
+#     occupancy nights and single-occupancy nights: partner away, sleeping
+#     elsewhere, with the kid) + strip off + past bedtime
 #     a pad goes occupied -> unoccupied  -> strip 5% red [255,0,0]
 #     motion while the strip is on       -> strip 10% red
 #     that person returns to bed         -> after 1 min strip 5% red,
@@ -51,15 +51,21 @@
 #     (two automations so room motion cannot restart the return countdown)
 #
 # CORNERS (deliberate, flagged for review):
-#   - Single-occupancy nights: the night-run glow requires BOTH pads to have
-#     been occupied before the get-up (literal spec).
 #   - A pad going unavailable mid-night fires nothing here (only a clean
-#     occupied->unoccupied transition does).
+#     occupied->unoccupied transition does). The pads are the only occupant
+#     sensor, so a bed shared with a kid (no pad) is invisible to this
+#     package — the glow tracks the pad-wearing occupants only.
 #
 # Sensor semantics: ESP32 pressure strip `master_bedroom_bed_presence`, left
-# pad = Mike, right pad = Serena (full debounce model in
-# master_bed_nightlight.yaml). Motion source: the room PIR the nightlight
-# uses. Pad-off for >= 15 s counts as "up" everywhere (roll-over debounce).
+# pad = Mike, right pad = Serena. Motion source: the room PIR.
+#
+# DEBOUNCE OWNERSHIP: there is deliberately NO HA-side pad debounce. The
+# firmware already applies pressure hysteresis (number.*_unoccupied/
+# occupied/trigger_pressure) and a response-speed ladder
+# (select.*_response_speed); stacking a 15 s HA debounce on top meant the
+# room lit 15 s after the sleeper's feet hit the floor — they were already
+# at the bathroom in the dark. HA reacts the instant the pads report; tune
+# roll-over filtering on the device.
 # =============================================================================
 
 master_bed_wled:
@@ -78,32 +84,17 @@ master_bed_wled:
           entity_id: binary_sensor.motion_sensor_gen2_motion_detection
           to: "on"
       conditions:
-        # the motion-driven nightlight owns the strip when enabled
-        - condition: state
-          entity_id: input_boolean.master_bed_nightlight_auto
-          state: "off"
         # dark hours: after sunset AND before sunrise (a single sun
         # condition — HA only OR-wraps the midnight span inside one)
         - condition: sun
           after: sunset
           before: sunrise
-        # bed empty: each pad off for >= 15 s (roll-over debounce) or
-        # unavailable/unknown
+        # bed empty: both pads report not-'on' — reacted to instantly; the
+        # firmware's pressure hysteresis owns roll-over filtering
         - condition: template
           value_template: >
-            {% set side_debounce = 15 %}
-            {% set ns = namespace(empty=true) %}
-            {% for pad in [
-                 'binary_sensor.master_bedroom_bed_presence_bed_occupied_left',
-                 'binary_sensor.master_bedroom_bed_presence_bed_occupied_right'] %}
-              {% set mat = states[pad] %}
-              {% if mat.state == 'on'
-                  or (mat.state == 'off'
-                      and (now() - mat.last_changed).total_seconds() < side_debounce) %}
-                {% set ns.empty = false %}
-              {% endif %}
-            {% endfor %}
-            {{ ns.empty }}
+            {{ states('binary_sensor.master_bedroom_bed_presence_bed_occupied_left') != 'on'
+               and states('binary_sensor.master_bedroom_bed_presence_bed_occupied_right') != 'on' }}
         - condition: not
           conditions:
             - condition: state
@@ -153,10 +144,6 @@ master_bed_wled:
           at: "21:00:00"
           id: rearm
       conditions:
-        # the motion-driven nightlight owns the strip when enabled
-        - condition: state
-          entity_id: input_boolean.master_bed_nightlight_auto
-          state: "off"
         # past bedtime window
         - condition: or
           conditions:
@@ -252,10 +239,6 @@ master_bed_wled:
           to: "on"
           id: motion
       conditions:
-        # the motion-driven nightlight owns the strip when enabled
-        - condition: state
-          entity_id: input_boolean.master_bed_nightlight_auto
-          state: "off"
         # past bedtime window
         - condition: or
           conditions:
@@ -265,8 +248,13 @@ master_bed_wled:
               before: "07:00:00"
       actions:
         - choose:
-            # get-up: the OTHER pad is still occupied (both were in bed) and
-            # the strip is off
+            # get-up: the bed was occupied by a SETTLED sleeper — the pad
+            # that just flipped off had been continuously occupied for
+            # >= 10 min (its previous "on" run). Works for both-occupancy
+            # nights and single-occupancy nights (partner away, sleeping
+            # elsewhere, with the kid): whoever gets up had actually been
+            # lying there. 10 min of occupancy = someone in bed, not
+            # passing through; tune settled_min if that changes.
             - conditions:
                 - condition: trigger
                   id:
@@ -274,11 +262,11 @@ master_bed_wled:
                     - got_up_left
                 - condition: template
                   value_template: >
-                    {% if trigger.id == 'got_up_right' %}
-                      {{ is_state('binary_sensor.master_bedroom_bed_presence_bed_occupied_left', 'on') }}
-                    {% else %}
-                      {{ is_state('binary_sensor.master_bedroom_bed_presence_bed_occupied_right', 'on') }}
-                    {% endif %}
+                    {% set settled_min = 600 %}
+                    {% set prev = trigger.from_state %}
+                    {{ prev is not none
+                       and prev.last_changed is not none
+                       and (now() - prev.last_changed).total_seconds() >= settled_min }}
                 - condition: state
                   entity_id: light.master_bedroom_wled_master_bed_main
                   state: "off"
@@ -326,10 +314,6 @@ master_bed_wled:
           to: "on"
           id: back_left
       conditions:
-        # the motion-driven nightlight owns the strip when enabled
-        - condition: state
-          entity_id: input_boolean.master_bed_nightlight_auto
-          state: "off"
         # past bedtime window
         - condition: or
           conditions:

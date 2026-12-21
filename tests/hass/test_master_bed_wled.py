@@ -2,15 +2,21 @@
 # Behavioral tests for the master_bed_wled package — the bedtime state machine.
 #
 # Four flows:
-#   F1 walk-in:   motion + dark + EMPTY bed -> 20% orange-yellow
+#   F1 walk-in:   motion + dark + EMPTY bed -> 20% orange-yellow (reacts the
+#                 instant the pads clear — no HA-side debounce; the firmware's
+#                 pressure hysteresis owns roll-over filtering)
 #   F2 goodnight: blinds close + strip off after a 5-minute wind-down, via
 #                 any of three paths — room lights off after 20+ min in bed
 #                 (reading), 20 min of bed time elapsing in the dark (the
 #                 settle clock only runs with the room lights off), or the
 #                 21:00 re-arm for early bedtimes
-#   F3a night run: past bedtime, both pads occupied, strip off -> one pad up
-#                 = 5% red; motion while lit = 10% red
+#   F3a night run: past bedtime, a settled sleeper (pad occupied >= 10 min,
+#                 single- or both-occupancy) gets up = 5% red; motion while
+#                 lit = 10% red
 #   F3b return:   that pad back on -> 1 min -> 5% red -> 2 min -> off
+#
+# The per-segment nightlight package was removed on 2026-12-21 (its gate and
+# its tests went with it); this package is the strip's sole owner.
 #
 # Harness rules (learned in test_deck_wled / test_migrated_automations):
 # seed entities BEFORE arming so triggers latch onto real states, move the
@@ -26,7 +32,6 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from .conftest import (
-    AUTO_TOGGLE,
     BLINDS,
     MAIN_LIGHTS,
     MIKE_MAT,
@@ -73,7 +78,6 @@ async def arm(
     *,
     serena_pad: str = "off",
     mike_pad: str = "off",
-    auto: str = "off",
     wled_main: str = "off",
     main_lights: str = "off",
     blinds_position: int = 80,
@@ -83,7 +87,6 @@ async def arm(
     hass.states.async_set(PIR, "off")
     hass.states.async_set(SERENA_MAT, serena_pad)
     hass.states.async_set(MIKE_MAT, mike_pad)
-    hass.states.async_set(AUTO_TOGGLE, auto)
     hass.states.async_set(WLED_MAIN, wled_main)
     hass.states.async_set(MAIN_LIGHTS, main_lights)
     hass.states.async_set(
@@ -162,23 +165,18 @@ async def test_walkin_blocked_when_someone_is_in_bed(hass, wled_calls, freezer):
     assert wled_calls["on"] == []
 
 
-async def test_walkin_blocked_during_roll_over_debounce(hass, wled_calls, freezer):
-    """A pad that flipped off < 15 s ago counts as still occupied."""
+async def test_walkin_reacts_the_moment_the_pad_clears(hass, wled_calls, freezer):
+    """No HA-side debounce: pads say empty + motion in the same instant ->
+    lights come on immediately. (The firmware's pressure hysteresis owns
+    roll-over filtering; a 15 s HA debounce left you walking to the
+    bathroom in the dark.)"""
     await arm(hass, freezer, local(15), serena_pad="on")
 
     await walk_to(hass, freezer, local(21))
-    hass.states.async_set(SERENA_MAT, "off")
-    await hass.async_block_till_done()
-    await tick(hass, freezer, 14)
-    await fire_motion(hass)
+    hass.states.async_set(SERENA_MAT, "off")  # out of bed NOW
+    await fire_motion(hass)                   # motion the same instant
     await tick(hass, freezer, 2)
-    assert wled_calls["on"] == []
 
-    await tick(hass, freezer, 1)
-    hass.states.async_set(PIR, "off")
-    await hass.async_block_till_done()
-    await fire_motion(hass)
-    await tick(hass, freezer, 2)
     assert len(wled_calls["on"]) == 1
 
 
@@ -194,16 +192,6 @@ async def test_walkin_treats_unavailable_pads_as_empty(hass, wled_calls, freezer
 
 async def test_walkin_skipped_when_strip_already_on(hass, wled_calls, freezer):
     await arm(hass, freezer, local(15), wled_main="on")
-
-    await walk_to(hass, freezer, local(21))
-    await fire_motion(hass)
-    await tick(hass, freezer, 2)
-
-    assert wled_calls["on"] == []
-
-
-async def test_walkin_gated_by_nightlight_auto(hass, wled_calls, freezer):
-    await arm(hass, freezer, local(15), auto="on")
 
     await walk_to(hass, freezer, local(21))
     await fire_motion(hass)
@@ -308,16 +296,6 @@ async def test_goodnight_settles_for_either_pad(hass, wled_calls, cover_calls, f
     assert len(wled_calls["off"]) == 1
 
 
-async def test_goodnight_gated_by_nightlight_auto(hass, wled_calls, cover_calls, freezer):
-    await arm(hass, freezer, local(20, 30), serena_pad="on", main_lights="on", auto="on")
-
-    await walk_to(hass, freezer, local(21))
-    await tick(hass, freezer, 310)
-
-    assert cover_calls == []
-    assert wled_calls["off"] == []
-
-
 # ---------------------------------------------------------------------------
 # F3a — night run: get-up + motion
 # ---------------------------------------------------------------------------
@@ -337,12 +315,29 @@ async def test_night_run_getup_lights_5pct_red(hass, wled_calls, freezer):
     assert call.data["rgb_color"] == RED
 
 
-async def test_night_run_getup_requires_both_pads_occupied(hass, wled_calls, freezer):
-    """Literal spec: the baseline is BOTH pads occupied — a single occupant
-    getting up lights nothing."""
+async def test_night_run_getup_works_single_occupancy(hass, wled_calls, freezer):
+    """Partner away / dog-house / with the kid: one settled sleeper getting
+    up is enough for the glow."""
     await arm(hass, freezer, local(15), serena_pad="on", mike_pad="off")
 
     await walk_to(hass, freezer, local(21, 30))
+    hass.states.async_set(SERENA_MAT, "off")
+    await hass.async_block_till_done()
+    await tick(hass, freezer, 2)
+
+    assert len(wled_calls["on"]) == 1
+    assert wled_calls["on"][0].data["brightness_pct"] == 5
+
+
+async def test_night_run_getup_requires_a_settled_sleeper(hass, wled_calls, freezer):
+    """A pad that was only occupied briefly (sat down, got right up) does not
+    arm the night-run glow — the sleeper must have been there >= 10 min."""
+    await arm(hass, freezer, local(15), serena_pad="off", mike_pad="off")
+
+    await walk_to(hass, freezer, local(21, 30))
+    hass.states.async_set(SERENA_MAT, "on")
+    await hass.async_block_till_done()
+    await tick(hass, freezer, 300)  # only 5 minutes of occupancy
     hass.states.async_set(SERENA_MAT, "off")
     await hass.async_block_till_done()
     await tick(hass, freezer, 2)
@@ -384,17 +379,6 @@ async def test_night_run_motion_ignored_when_strip_off(hass, wled_calls, freezer
 
     await walk_to(hass, freezer, local(21, 30))
     await fire_motion(hass)
-    await tick(hass, freezer, 2)
-
-    assert wled_calls["on"] == []
-
-
-async def test_night_run_gated_by_nightlight_auto(hass, wled_calls, freezer):
-    await arm(hass, freezer, local(15), serena_pad="on", mike_pad="on", auto="on")
-
-    await walk_to(hass, freezer, local(21, 30))
-    hass.states.async_set(SERENA_MAT, "off")
-    await hass.async_block_till_done()
     await tick(hass, freezer, 2)
 
     assert wled_calls["on"] == []
