@@ -19,9 +19,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
-import yaml
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
@@ -36,11 +34,8 @@ SERENA_MAT = "binary_sensor.master_bedroom_bed_presence_bed_occupied_right"
 MIKE_MAT = "binary_sensor.master_bedroom_bed_presence_bed_occupied_left"
 MAIN_LIGHTS = "light.master_bedroom_lights"
 BLINDS = "cover.master_blinds"
-AUTO_TOGGLE = "input_boolean.master_bed_nightlight_auto"
-SEG_SERENA_HB = "light.master_bedroom_wled_master_bed_segment_1"
-SEG_SERENA_GROUND = "light.master_bedroom_wled_master_bed_segment_2"
-SEG_MIKE_HB = "light.master_bedroom_wled_master_bed_segment_3"
-ALL_SEGMENTS = [SEG_SERENA_HB, SEG_SERENA_GROUND, SEG_MIKE_HB]
+# The master entity covers every segment; master_bed_wled.yaml drives this one.
+WLED_MAIN = "light.master_bedroom_wled_master_bed_main"
 
 LOCAL_TZ = ZoneInfo("America/Los_Angeles")
 
@@ -60,49 +55,23 @@ def expected_lingering_timers() -> bool:
     return True
 
 
+@pytest.fixture(autouse=True)
+def mock_bluetooth_adapters() -> None:
+    """Override phacc's bluetooth-adapter patching with a no-op.
+
+    None of these automations touch bluetooth. phacc 0.13.373's autouse
+    fixture patches habluetooth.util.recover_adapter, which newer
+    habluetooth releases moved — the patch then raises AttributeError at
+    SETUP for every test in the suite (2026-12-21, 37/37 errors, including
+    previously-green packages). Remove this override when phacc is bumped
+    past the drift and CI proves the real fixture works again.
+    """
+    return None
+
+
 def local(hour: int, minute: int = 0, day: int = 5, month: int = 10) -> datetime:
     """Aware datetime in the cluster's timezone (Oct 2026 by default)."""
     return datetime(2026, month, day, hour, minute, tzinfo=LOCAL_TZ)
-
-
-async def setup_nightlight(hass: HomeAssistant) -> None:
-    """Load the master_bed_nightlight package (toggle left at initial off)."""
-    raw = yaml.safe_load(
-        (PACKAGES_DIR / "master_bed_nightlight.yaml").read_text(encoding="utf-8")
-    )
-    pkg = raw["master_bed_nightlight"]
-
-    assert await async_setup_component(
-        hass, "input_boolean", {"input_boolean": pkg["input_boolean"]}
-    )
-    await hass.async_block_till_done()
-    assert await async_setup_component(hass, "automation", {"automation": pkg["automation"]})
-    await hass.async_block_till_done()
-
-
-def seed_room(
-    hass: HomeAssistant,
-    *,
-    serena_mat: str = "on",
-    mike_mat: str = "on",
-    main_lights: str = "off",
-    blinds_position: int = 80,
-) -> None:
-    """Seed the master-bedroom state machine (call AFTER freezer.move_to so
-    last_changed lands on the frozen clock). Sun is the real integration —
-    do not seed sun.sun."""
-    hass.states.async_set(PIR, "off")
-    hass.states.async_set(SERENA_MAT, serena_mat)
-    hass.states.async_set(MIKE_MAT, mike_mat)
-    hass.states.async_set(MAIN_LIGHTS, main_lights)
-    hass.states.async_set(
-        BLINDS, "open" if blinds_position > 0 else "closed",
-        {"current_position": blinds_position},
-    )
-
-
-def fire_motion(hass: HomeAssistant) -> None:
-    hass.states.async_set(PIR, "on")
 
 
 def targets(call: ServiceCall) -> set[str]:
@@ -127,27 +96,6 @@ def light_calls(hass: HomeAssistant):
     hass.services.async_register("light", "turn_on", turn_on)
     hass.services.async_register("light", "turn_off", turn_off)
     return recorded
-
-
-@pytest.fixture
-async def nightlight(hass: HomeAssistant, light_calls):
-    """Pin the instance to Seattle, seed default room state, load the package
-    (entities must exist before setup so numeric_state triggers arm), then
-    enable the auto toggle like the operator does."""
-    hass.config.latitude = 47.678796
-    hass.config.longitude = -122.374477
-    hass.config.elevation = 500
-    hass.config.time_zone = "America/Los_Angeles"
-    dt_util.set_default_time_zone(dt_util.get_time_zone("America/Los_Angeles"))
-
-    seed_room(hass)  # entities present before automation setup
-    # sun conditions validate against a live sun.sun — set the integration up
-    # explicitly (automation setup only LOADS sun, it does not start it)
-    assert await async_setup_component(hass, "sun", {"sun": {}})
-    await hass.async_block_till_done()
-    await setup_nightlight(hass)
-    hass.states.async_set(AUTO_TOGGLE, "on")
-    return light_calls
 
 
 async def tick(hass: HomeAssistant, freezer, seconds: float) -> None:
