@@ -55,6 +55,20 @@ def expected_lingering_timers() -> bool:
     return True
 
 
+@pytest.fixture(autouse=True)
+def mock_bluetooth_adapters() -> None:
+    """Override phacc's bluetooth-adapter patching with a no-op.
+
+    None of these automations touch bluetooth. phacc 0.13.373's autouse
+    fixture patches habluetooth.util.recover_adapter, which newer
+    habluetooth releases moved — the patch then raises AttributeError at
+    SETUP for every test in the suite (2026-12-21, 37/37 errors, including
+    previously-green packages). Remove this override when phacc is bumped
+    past the drift and CI proves the real fixture works again.
+    """
+    return None
+
+
 def local(hour: int, minute: int = 0, day: int = 5, month: int = 10) -> datetime:
     """Aware datetime in the cluster's timezone (Oct 2026 by default)."""
     return datetime(2026, month, day, hour, minute, tzinfo=LOCAL_TZ)
