@@ -3,8 +3,11 @@
 #
 # Four flows:
 #   F1 walk-in:   motion + dark + EMPTY bed -> 20% orange-yellow
-#   F2 goodnight: main room lights off after 20+ min in bed -> blinds close,
-#                 strip off after a 5-minute wind-down
+#   F2 goodnight: blinds close + strip off after a 5-minute wind-down, via
+#                 any of three paths — room lights off after 20+ min in bed
+#                 (reading), 20 min of bed time elapsing in the dark (the
+#                 settle clock only runs with the room lights off), or the
+#                 21:00 re-arm for early bedtimes
 #   F3a night run: past bedtime, both pads occupied, strip off -> one pad up
 #                 = 5% red; motion while lit = 10% red
 #   F3b return:   that pad back on -> 1 min -> 5% red -> 2 min -> off
@@ -210,10 +213,10 @@ async def test_walkin_gated_by_nightlight_auto(hass, wled_calls, freezer):
 
 
 # ---------------------------------------------------------------------------
-# F2 — goodnight
+# F2 — goodnight (three entry paths, one sequence)
 # ---------------------------------------------------------------------------
 
-async def test_goodnight_closes_blinds_then_fades_strip(hass, wled_calls, cover_calls, freezer):
+async def test_goodnight_lights_out_path(hass, wled_calls, cover_calls, freezer):
     """Reading in bed with the room lights on, settled 20+ min, lights off:
     blinds close immediately, strip fades out after the 5-minute wind-down."""
     await arm(hass, freezer, local(20, 30), serena_pad="on", main_lights="on")
@@ -230,25 +233,68 @@ async def test_goodnight_closes_blinds_then_fades_strip(hass, wled_calls, cover_
     assert wled_calls["off"][0].data["transition"] == 3
 
 
-async def test_goodnight_blocked_before_the_night_window(hass, wled_calls, cover_calls, freezer):
-    await arm(hass, freezer, local(15), serena_pad="on", main_lights="on")
-
-    await walk_to(hass, freezer, local(20))  # lights out at 20:00 — before 21:00
-    await tick(hass, freezer, 310)
-
-    assert cover_calls == []
-    assert wled_calls["off"] == []
-
-
-async def test_goodnight_blocked_when_nobody_settled(hass, wled_calls, cover_calls, freezer):
-    """In bed only 10 minutes when the lights go out — not settled yet."""
-    await arm(hass, freezer, local(20, 50), serena_pad="on", main_lights="on")
+async def test_goodnight_dark_settle_path(hass, wled_calls, cover_calls, freezer):
+    """Got in bed in the dark (walk-in glow still on, room lights never on):
+    the settle clock runs with the lights off — blinds at the 20-minute mark,
+    strip off 5 minutes after that."""
+    await arm(hass, freezer, local(20, 40), wled_main="on", main_lights="off")
 
     await walk_to(hass, freezer, local(21))
-    await tick(hass, freezer, 310)
+    hass.states.async_set(SERENA_MAT, "on")  # settle clock starts, target 21:20
+    await hass.async_block_till_done()
+    await tick(hass, freezer, 1200)  # 21:20 — 20 min in the dark
+    await tick(hass, freezer, 2)
+    assert len(cover_calls) == 1
+    assert wled_calls["off"] == []  # wind-down glow still running
 
+    await tick(hass, freezer, 300)  # 21:25
+    await tick(hass, freezer, 2)
+    assert len(wled_calls["off"]) == 1
+
+
+async def test_goodnight_settle_timer_blocked_while_lights_on(hass, wled_calls, cover_calls, freezer):
+    """Room lights on = likely still awake: the settle clock does not fire
+    while they are on. Hitting the light switch completes it immediately."""
+    await arm(hass, freezer, local(20, 50), wled_main="on", main_lights="on")
+
+    hass.states.async_set(SERENA_MAT, "on")  # settle clock target 21:10
+    await hass.async_block_till_done()
+    await tick(hass, freezer, 1200)  # 21:10 — lights STILL on
+    await tick(hass, freezer, 2)
     assert cover_calls == []
     assert wled_calls["off"] == []
+
+    hass.states.async_set(MAIN_LIGHTS, "off")  # now they go dark
+    await hass.async_block_till_done()
+    await tick(hass, freezer, 2)
+    assert len(cover_calls) == 1  # 20 min in bed -> goodnight immediately
+
+    await tick(hass, freezer, 300)
+    await tick(hass, freezer, 2)
+    assert len(wled_calls["off"]) == 1
+
+
+async def test_goodnight_rearm_after_early_bedtime(hass, wled_calls, cover_calls, freezer):
+    """Bedtime at 19:30: the reading/settle timers complete before the window
+    opens and are blocked; the 21:00 re-arm fires the goodnight instead."""
+    await arm(hass, freezer, local(19, 30), serena_pad="on", main_lights="on")
+
+    await tick(hass, freezer, 1200)  # 19:50 — settled trigger fires, lights on
+    await tick(hass, freezer, 2)
+    assert cover_calls == []
+
+    await walk_to(hass, freezer, local(20))  # lights out at 20:00 — window closed
+    await tick(hass, freezer, 310)
+    assert cover_calls == []
+    assert wled_calls["off"] == []
+
+    await walk_to(hass, freezer, local(21))  # 21:00 re-arm, still in bed
+    await tick(hass, freezer, 2)
+    assert len(cover_calls) == 1
+
+    await tick(hass, freezer, 300)
+    await tick(hass, freezer, 2)
+    assert len(wled_calls["off"]) == 1
 
 
 async def test_goodnight_settles_for_either_pad(hass, wled_calls, cover_calls, freezer):

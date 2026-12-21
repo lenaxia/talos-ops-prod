@@ -29,15 +29,18 @@
 #     -> strip 20% orange-yellow [255,170,50]
 #
 # F2  GOODNIGHT (goodnight)
-#     the main room lights turn OFF after someone has been in bed
-#     CONTINUOUSLY for >= 20 min (reading / winding down with the room
-#     lights on) inside the night window
-#     -> close the master blinds, then strip off after a 5-minute wind-down
+#     Close the master blinds and turn the strip off after a 5-minute
+#     wind-down. Fires on ANY of:
+#       a) the main room lights turn OFF after someone was in bed
+#          CONTINUOUSLY >= 20 min (the reading clock: lights on, in bed),
+#       b) 20 minutes of bed time elapse while the room lights are OFF
+#          (got in bed in the dark — the settle-timer only runs with the
+#          room lights off; lights on means the person is likely still
+#          awake, per the 2026-12-21 correction),
+#       c) the 21:00 re-arm for early bedtimes whose timers completed
+#          before the window opened (same pattern as bedroom_blinds).
 #     This replaces the old "first pad occupied 20 min -> strip off"
-#     automation: while the STRIP is on, the 20-min settled-timer does not
-#     run — strip on means the person is likely still awake — so the strip
-#     now only goes off through this sequence, the night-run return below,
-#     or manually.
+#     automation: that timer keyed on the strip, which was wrong.
 #
 # F3  NIGHT RUN (night_run + night_run_return)
 #     baseline: BOTH pads occupied + strip off + past bedtime
@@ -48,9 +51,6 @@
 #     (two automations so room motion cannot restart the return countdown)
 #
 # CORNERS (deliberate, flagged for review):
-#   - In bed with the strip on and the main lights never on: nothing turns
-#     the strip off (per the no-timer-while-strip-on rule). Turn it off by
-#     voice/UI, or ask for a failsafe.
 #   - Single-occupancy nights: the night-run glow requires BOTH pads to have
 #     been occupied before the get-up (literal spec).
 #   - A pad going unavailable mid-night fires nothing here (only a clean
@@ -119,19 +119,39 @@ master_bed_wled:
       mode: single
 
     # -------------------------------------------------------------------------
-    # F2 — goodnight: room lights off after 20+ min in bed
+    # F2 — goodnight: blinds close + strip off after the wind-down
     # -------------------------------------------------------------------------
     - id: master_bed_wled_goodnight
-      alias: "MASTER BED: goodnight — room lights off after 20m in bed"
+      alias: "MASTER BED: goodnight — blinds close, strip fades after 5m"
       description: >
-        Someone winding down in bed (main room lights on, in bed >= 20
-        minutes) turns the room lights off: close the master blinds and let
-        the bed strip glow for 5 more minutes, then off.
+        Someone is settled in bed and the room has gone dark: close the
+        master blinds and let the bed strip glow for 5 more minutes, then
+        off. Fires when the room lights turn off after 20+ min in bed
+        (reading), when 20 minutes of bed time elapse with the room lights
+        already off, or at the 21:00 re-arm for early bedtimes.
       triggers:
         - trigger: state
           entity_id: light.master_bedroom_lights
           from: "on"
           to: "off"
+          id: lights_out
+        - trigger: state
+          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
+          from: "off"
+          to: "on"
+          for: "00:20:00"
+          id: settled_right
+        - trigger: state
+          entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_left
+          from: "off"
+          to: "on"
+          for: "00:20:00"
+          id: settled_left
+        # re-arm: an early bedtime completes its timers before the window
+        # opens (same pattern as bedroom_blinds)
+        - trigger: time
+          at: "21:00:00"
+          id: rearm
       conditions:
         # the motion-driven nightlight owns the strip when enabled
         - condition: state
@@ -144,38 +164,67 @@ master_bed_wled:
               after: "21:00:00"
             - condition: time
               before: "07:00:00"
-        # someone settled: EITHER pad continuously occupied >= 20 min at the
-        # moment the room lights die
-        - condition: template
-          value_template: >
-            {% set ns = namespace(settled=false) %}
-            {% for pad in [
-                 'binary_sensor.master_bedroom_bed_presence_bed_occupied_left',
-                 'binary_sensor.master_bedroom_bed_presence_bed_occupied_right'] %}
-              {% set mat = states[pad] %}
-              {% if mat.state == 'on'
-                  and (now() - mat.last_changed).total_seconds() >= 1200 %}
-                {% set ns.settled = true %}
-              {% endif %}
-            {% endfor %}
-            {{ ns.settled }}
-        # nothing to do if the blinds are already closed
-        - condition: not
-          conditions:
-            - condition: state
-              entity_id: cover.master_blinds
-              state: closed
       actions:
-        - action: cover.close_cover
-          target:
-            entity_id: cover.master_blinds
-        # wind-down glow before the strip dies
-        - delay: "00:05:00"
-        - action: light.turn_off
-          target:
-            entity_id: light.master_bedroom_wled_master_bed_main
-          data:
-            transition: 3
+        - choose:
+            # (a) room lights off -> goodnight only if the reading clock
+            # completed: either pad continuously occupied >= 20 min
+            - conditions:
+                - condition: trigger
+                  id: lights_out
+                - condition: template
+                  value_template: >
+                    {% set ns = namespace(settled=false) %}
+                    {% for pad in [
+                         'binary_sensor.master_bedroom_bed_presence_bed_occupied_left',
+                         'binary_sensor.master_bedroom_bed_presence_bed_occupied_right'] %}
+                      {% set mat = states[pad] %}
+                      {% if mat.state == 'on'
+                          and (now() - mat.last_changed).total_seconds() >= 1200 %}
+                        {% set ns.settled = true %}
+                      {% endif %}
+                    {% endfor %}
+                    {{ ns.settled }}
+              sequence: &goodnight_sequence
+                - action: cover.close_cover
+                  target:
+                    entity_id: cover.master_blinds
+                # wind-down glow before the strip dies
+                - delay: "00:05:00"
+                - action: light.turn_off
+                  target:
+                    entity_id: light.master_bedroom_wled_master_bed_main
+                  data:
+                    transition: 3
+            # (b) settle clock: 20 min in bed while the room lights are OFF
+            # (c) re-arm: 21:00 with the reading clock already completed
+            - conditions:
+                - condition: trigger
+                  id:
+                    - settled_right
+                    - settled_left
+                    - rearm
+                # the settle-timer only runs with the room lights off
+                - condition: state
+                  entity_id: light.master_bedroom_lights
+                  state: "off"
+                - condition: template
+                  value_template: >
+                    {% if trigger.id == 'rearm' %}
+                      {% set ns = namespace(settled=false) %}
+                      {% for pad in [
+                           'binary_sensor.master_bedroom_bed_presence_bed_occupied_left',
+                           'binary_sensor.master_bedroom_bed_presence_bed_occupied_right'] %}
+                        {% set mat = states[pad] %}
+                        {% if mat.state == 'on'
+                            and (now() - mat.last_changed).total_seconds() >= 1200 %}
+                          {% set ns.settled = true %}
+                        {% endif %}
+                      {% endfor %}
+                      {{ ns.settled }}
+                    {% else %}
+                      true
+                    {% endif %}
+              sequence: *goodnight_sequence
       mode: restart
 
     # -------------------------------------------------------------------------
