@@ -178,7 +178,7 @@ spec:
       agentdSidecar:
         enabled: true
       agentdDelivery:
-        image: ghcr.io/lenaxia/llmsafespaces/agentd@sha256:04bfca8bb460e50a8ed4833ca6a3c6df0d9a6a6b7ffb9a3030fcddc2ebd6e6d9
+        image: ghcr.io/lenaxia/llmsafespaces/agentd@sha256:a69aba30f6b0022f3bf32038f916cb34c77284f248904b6d3638b1072cac6224
         # #2203 re-soak activation REVERT (the once-only discipline): the
         # Rolling key (ops #2952, the owner's GO on option a′) activated the
         # fleet for the re-soak window (04:12–04:25Z, 3 of 4 active
