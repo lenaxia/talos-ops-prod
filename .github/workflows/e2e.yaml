@@ -32,8 +32,12 @@ jobs:
 
       - name: Test Arch dependencies
         shell: bash
+        # -H: HOME must be the build user's own home. With -E alone HOME
+        # stays /github/home (root-owned), so any AUR package built with Go
+        # (yay's own self-update) fails: "failed to initialize build cache
+        # at /github/home/.cache/go-build: permission denied".
         run: >-
-          sudo -E -u ab -D~ bash -c '
+          sudo -E -H -u ab -D~ bash -c '
           cd $GITHUB_WORKSPACE;
           yay -Syu --needed --noconfirm --noprogressbar go-task;
           go-task workstation:arch
