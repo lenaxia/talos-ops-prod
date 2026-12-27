@@ -35,7 +35,7 @@ Around 120 workloads across the cluster. A few highlights:
 - **Home automation** — Home Assistant, ESPHome, Z-Wave JS, Mosquitto (MQTT), Frigate
 - **Self-hosted apps** — Forgejo, Vaultwarden, Outline, Paperless, Stirling-PDF, pgAdmin, Guacamole, IT-Tools, Uptime Kuma
 - **Databases** — CloudNative-PG (Postgres), MariaDB (Galera), Redis, Valkey, InfluxDB
-- **AI / ML** — vLLM, LocalAI, LiteLLM, Open-WebUI, Stable Diffusion, LibreChat
+- **AI / ML** — Strata, vLLM, LiteLLM, Open-WebUI, Stable Diffusion, LibreChat
 - **Ragnarok Online** — rAthena, Hercules, OpenKore, ROBrowser
 - **Infrastructure** — cert-manager, external-dns, Cloudflare Tunnel, Reloader, Spegel
 - **Observability** — Prometheus stack, Grafana, Loki, Vector

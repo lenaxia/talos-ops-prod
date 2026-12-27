@@ -16,7 +16,7 @@ This is a homelab/personal cluster serving:
 - Home automation (Home Assistant, ESPHome, Node-RED, MQTT)
 - Self-hosted services (Forgejo, Vaultwarden, Nextcloud, Outline, etc.)
 - Ragnarok Online game servers (rAthena, Hercules, OpenKore)
-- AI/ML services (vLLM, LocalAI, LiteLLM, Open-WebUI)
+- AI/ML services (Strata, vLLM, LiteLLM, Open-WebUI)
 - Infrastructure (Traefik, cert-manager, Cilium, OpenEBS, Longhorn, monitoring)
 
 **Domain:** `${SECRET_DEV_DOMAIN}` — resolved from SOPS-encrypted secrets. In cluster files this appears as a variable substitution.

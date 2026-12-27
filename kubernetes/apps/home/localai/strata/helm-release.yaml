@@ -140,6 +140,7 @@ spec:
       models:
         enabled: true
         type: persistentVolumeClaim
+        # name is historical — PVC is now owned by ./pvc-models.yaml
         existingClaim: qfn-vllm
         globalMounts:
           - path: /models

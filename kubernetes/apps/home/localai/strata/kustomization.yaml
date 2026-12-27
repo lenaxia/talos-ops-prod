@@ -5,4 +5,5 @@ commonLabels:
   app.kubernetes.io/name: &app strata
   app.kubernetes.io/instance: *app
 resources:
+  - pvc-models.yaml
   - helm-release.yaml
