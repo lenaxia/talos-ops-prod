@@ -1,0 +1,12 @@
+---
+# Daily scheduled run for oldman-swords-saint. Staggered from the other manga functions.
+apiVersion: fission.io/v1
+kind: TimeTrigger
+metadata:
+  name: oldman-swords-saint-daily
+  namespace: fission
+spec:
+  cron: "0 18 * * *"
+  functionref:
+    name: oldman-swords-saint
+    type: name

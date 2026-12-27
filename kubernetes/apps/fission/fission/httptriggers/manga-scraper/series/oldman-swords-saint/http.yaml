@@ -1,0 +1,16 @@
+---
+# HTTPTrigger for manual invocation of the oldman-swords-saint Function.
+# Reachable in-cluster at http://router.fission.svc.cluster.local/oldman-swords-saint
+apiVersion: fission.io/v1
+kind: HTTPTrigger
+metadata:
+  name: oldman-swords-saint
+  namespace: fission
+spec:
+  functionref:
+    name: oldman-swords-saint
+    type: name
+  relativeurl: /oldman-swords-saint
+  methods:
+    - GET
+    - POST

@@ -12,6 +12,11 @@ resources:
   # Generic violetscans Package + per-series Function CRs.
   # See ./violetscans/README.md for how to add a new series.
   - ./violetscans
+  # Generic multi-site manga scraper (weebcentral/mangapill) — 2026-12-27
+  # migration of FMD2 favorites orphaned by dead site modules.
+  # Series: tower-dungeon, forsaken-saintess, bard-loen, frieren,
+  #         oldman-swords-saint. One Secret per series supplies identity.
+  - ./manga-scraper
   # Trading system (shadow mode). Secrets must be sops-encrypted into
   # ./trading/ and uncommented there before this wires functions live.
   - ./trading

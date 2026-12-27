@@ -1,0 +1,21 @@
+# Shared Fission Package for the generic manga-source scraper.
+#
+# A single Package backs every manga-scraper-series Function. The function
+# supports weebcentral.com and mangapill.com series pages; per-series
+# identity (SERIES_NAME, SOURCE_URL, KOMGA_*) comes from each series'
+# SOPS-encrypted Secret.
+#
+# Source: functions/manga-scraper/ in github.com/lenaxia/functions
+# (release workflow builds one artifact per function version).
+apiVersion: fission.io/v1
+kind: Package
+metadata:
+  name: manga-scraper
+  namespace: fission
+spec:
+  environment:
+    name: python3-manga-updater
+    namespace: fission
+  deployment:
+    type: url
+    url: https://github.com/lenaxia/functions/releases/download/manga-scraper-1.0.0/manga-scraper-1.0.0.zip

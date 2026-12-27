@@ -1,0 +1,16 @@
+---
+# HTTPTrigger for manual invocation of the bard-loen Function.
+# Reachable in-cluster at http://router.fission.svc.cluster.local/bard-loen
+apiVersion: fission.io/v1
+kind: HTTPTrigger
+metadata:
+  name: bard-loen
+  namespace: fission
+spec:
+  functionref:
+    name: bard-loen
+    type: name
+  relativeurl: /bard-loen
+  methods:
+    - GET
+    - POST

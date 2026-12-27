@@ -1,0 +1,10 @@
+# Per-series HTTP + Time triggers for the manga-scraper functions.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fission
+resources:
+  - ./tower-dungeon
+  - ./forsaken-saintess
+  - ./bard-loen
+  - ./frieren
+  - ./oldman-swords-saint

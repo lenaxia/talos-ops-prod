@@ -1,0 +1,16 @@
+---
+# HTTPTrigger for manual invocation of the forsaken-saintess Function.
+# Reachable in-cluster at http://router.fission.svc.cluster.local/forsaken-saintess
+apiVersion: fission.io/v1
+kind: HTTPTrigger
+metadata:
+  name: forsaken-saintess
+  namespace: fission
+spec:
+  functionref:
+    name: forsaken-saintess
+    type: name
+  relativeurl: /forsaken-saintess
+  methods:
+    - GET
+    - POST

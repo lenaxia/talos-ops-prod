@@ -1,0 +1,16 @@
+---
+# HTTPTrigger for manual invocation of the frieren Function.
+# Reachable in-cluster at http://router.fission.svc.cluster.local/frieren
+apiVersion: fission.io/v1
+kind: HTTPTrigger
+metadata:
+  name: frieren
+  namespace: fission
+spec:
+  functionref:
+    name: frieren
+    type: name
+  relativeurl: /frieren
+  methods:
+    - GET
+    - POST

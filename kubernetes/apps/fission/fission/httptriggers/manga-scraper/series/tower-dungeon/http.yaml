@@ -1,0 +1,16 @@
+---
+# HTTPTrigger for manual invocation of the tower-dungeon Function.
+# Reachable in-cluster at http://router.fission.svc.cluster.local/tower-dungeon
+apiVersion: fission.io/v1
+kind: HTTPTrigger
+metadata:
+  name: tower-dungeon
+  namespace: fission
+spec:
+  functionref:
+    name: tower-dungeon
+    type: name
+  relativeurl: /tower-dungeon
+  methods:
+    - GET
+    - POST
