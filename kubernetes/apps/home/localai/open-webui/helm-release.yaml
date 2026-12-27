@@ -60,7 +60,9 @@ spec:
               WEBUI_NAME: The Kao Cloud
               ENABLE_LOGIN_FORM: false
               DEFAULT_USER_ROLE: user
-              DEFAULT_MODELS: deepseek-v3-chat
+              # deepseek-v3-chat was renamed to deepseek-v4-flash in litellm
+              # (cc4ed254); the old id no longer resolves.
+              DEFAULT_MODELS: deepseek-v4-flash
               ENABLE_OLLAMA_API: false
               ENABLE_RAG_WEB_SEARCH: true
               # OAuth
@@ -99,7 +101,10 @@ spec:
                   secretKeyRef:
                     name: litellm
                     key: LITELLM_MASTER_KEY
-              AUDIO_TTS_MODEL: "fish-speech"
+              # fish-speech never had a litellm route and its app is gone;
+              # kokoro (litellm `kokoro` -> kokoro-fastapi) maps OpenAI voice
+              # names, so AUDIO_TTS_VOICE "alloy" resolves (-> am_adam).
+              AUDIO_TTS_MODEL: "kokoro"
               AUDIO_TTS_VOICE: "alloy"
               # RAG embeddings - bge-m3 served by infinity (CPU/ONNX), routed
               # through litellm in-cluster (v0.11.1 config.py: RAG_OPENAI_*

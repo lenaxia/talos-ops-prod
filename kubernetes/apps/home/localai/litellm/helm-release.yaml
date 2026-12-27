@@ -506,16 +506,20 @@ spec:
                 supports_function_calling: true
                 supports_response_schema: true
                 supports_vision: true
-            # qwen38-flash-next: Qwen3.8-Flash-Next 125B-A6B (MoE) served by
-            # llama.cpp on 3x 3090 (IQ3_S GSQ-RCO, PLE on disk). Pilot tier for
-            # long-context/ambitious agentic work; 27B-FP8 (`default`) remains
-            # the fast lane. 2x262k slots — concurrent long prompts will queue.
-            # QFN emits long reasoning per tool call: give it headroom.
+            # qwen38-flash-next: Qwen3.8-Flash-Next 125B-A6B (MoE), IQ3_S.
+            # Originally served by a dedicated llama.cpp pod on 3x 3090; that
+            # pod/Service was removed 2026-11-29 (2e7da8e7) and this route
+            # pointed at a nonexistent llamacpp.home.svc until 2026-12-27.
+            # The same IQ3_S model is now served by strata (the `default`
+            # backend), so this is a named alias onto it — same pool, same
+            # 2 parallel slots as `default`/`ha-assistant`. The long timeout
+            # is kept for QFN's long per-tool-call reasoning; strata's
+            # app-level /health liveness probe handles engine wedges.
             - model_name: qwen38-flash-next
               litellm_params:
-                model: openai/qwen38-flash-next
-                api_base: http://llamacpp.home.svc.cluster.local:8080/v1
-                api_key: doesnotmatter
+                model: openai/IQ3_S
+                api_base: http://strata.home.svc.cluster.local:8080/v1
+                api_key: local-benchmark
                 timeout: 1800
               model_info:
                 input_cost_per_token: 0.00001
