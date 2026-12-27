@@ -2401,6 +2401,12 @@ file back into the series folder and rescan.
 | Alyosha | `Alyosha!.ver1.rar` | raw source archive (.rar); cbz conversions already present in the series folders |
 | Alyosha | `Alyosha!.ver2.rar` | raw source archive (.rar); cbz conversions already present in the series folders |
 | . | `[AQS]_Love_Hina-Colour_Special_Celebrating_Negima_chapter_300.cbz` | stray one-shot at library root (not inside any series folder; created a junk series in Komga) |
+| Imaizumin's House is a Place for Gals to Gather - Uncensored | `Chapter 54.cbz` | empty CBZ (22 bytes, 0 pages) written by the pre-existing imaizumi fission function at 2026-12-27 06:00 UTC - its source scraper returned no images; moved to archive, function needs a fix upstream |
+| Imaizumin's House is a Place for Gals to Gather - Uncensored | `Chapter 55.cbz` | empty CBZ (22 bytes, 0 pages) written by the pre-existing imaizumi fission function at 2026-12-27 06:00 UTC - its source scraper returned no images; moved to archive, function needs a fix upstream |
+| Imaizumin's House is a Place for Gals to Gather - Uncensored | `Chapter 56.cbz` | empty CBZ (22 bytes, 0 pages) written by the pre-existing imaizumi fission function at 2026-12-27 06:00 UTC - its source scraper returned no images; moved to archive, function needs a fix upstream |
+| Imaizumin's House is a Place for Gals to Gather - Uncensored | `Chapter 57.cbz` | empty CBZ (22 bytes, 0 pages) written by the pre-existing imaizumi fission function at 2026-12-27 06:00 UTC - its source scraper returned no images; moved to archive, function needs a fix upstream |
+| Imaizumin's House is a Place for Gals to Gather - Uncensored | `Chapter 58.cbz` | empty CBZ (22 bytes, 0 pages) written by the pre-existing imaizumi fission function at 2026-12-27 06:00 UTC - its source scraper returned no images; moved to archive, function needs a fix upstream |
+| Yokohama Kaidashi Kikou | `Yokohama.Kaidashi.Kikou.tankoubonextras/` | empty subdirectory removed after flattening; its file was renamed to 'Yokohama Kaidashi Kikou - Tankoubon Extras.cbz' in the series root |
 
 ## 6. Tower Dungeon incident + recovery
 
@@ -2556,6 +2562,36 @@ exists there (blank = not on MD).
   candidate for a one-time manual grab of the missing half.
 - The `KOMGA_API_KEY` appeared once in local session output during the
   tower-dungeon secret edit; rotation optional but prudent.
+
+
+## 10. Loss / mis-numbering verification (post-normalization audit)
+
+Ran a full read-only audit after every operation:
+
+- **Chapter-number set diff (before vs after, per series):** every chapter
+  number present before the pass is present after. **Zero losses.** Series
+  only *gained* chapters (function backfills: Tower Dungeon 2–10 + 22–30
+  restore, Yozakura 74–137 gap-fill, Kill Me Baby 133–134, Chang Ge Xing
+  62.x, forsaken-saintess 22.2–23, oldman backfill, Natsu/Shoujo Sect
+  renumbering of files that were already on disk).
+- **Zip integrity:** every `.cbz` created today by the restore/function
+  passes was opened and inspected (member count, zero-byte members, total
+  bytes). 5 failures found — all **empty CBZs written by the pre-existing
+  `imaizumi` function** (not part of this pass; its source scraper returns
+  no images). They were archived and flagged in section 5.
+- **Archive reconciliation:** all archived files present and intact. One
+  manifest entry is a removed empty subdirectory placeholder (its file was
+  renamed in place, verified).
+- **Rename overwrites:** the bulk rename script skipped any rename whose
+  target already existed (41 cases → archive). The single deliberate
+  overwrite was the Tower Dungeon ch 22 reconciliation (documented in
+  section 6) — both copies were chapter 22 from different scan sources.
+- **Numbering spot-checks against external data:** Natsu no Zenjitsu →
+  MD lastChapter 35.2 (renamed to 009–035 ✓); Shoujo Sect → 15 chapters
+  (001–015 ✓, note: 006–007 were never in the collection — pre-existing
+  gap, not a rename artifact); Bonnouji 32.5 and Solo Leveling 179.5
+  confirmed against MAL/MangaKatana listings; Yokohama v01–v14 = complete
+  14-volume run.
 
 ---
 Generated 2026-12-27. Library re-scan + Komga verification completed the
