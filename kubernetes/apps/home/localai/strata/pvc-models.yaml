@@ -1,0 +1,22 @@
+---
+# Strata's model store. Originally created by the (now removed) qfn-vllm
+# HelmRelease as PVC `qfn-vllm` (app-template `retain: true` →
+# helm.sh/resource-policy: keep), so the helm uninstall of qfn-vllm leaves
+# it in place and this manifest adopts it via server-side apply. Name and
+# spec are kept identical to the original — PVC spec is immutable and the
+# volume holds ~165 GB of pre-downloaded GGUFs (strata MODEL_PATH=/models).
+# prune: disabled so removing strata never garbage-collects the models.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qfn-vllm
+  namespace: home
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  storageClassName: openebs-hostpath
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 200Gi

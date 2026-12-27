@@ -423,9 +423,8 @@ spec:
             model_list:
             # 2026-11-08: `default` now = Qwen3.8-Flash-Next (Strata, IQ3_S,
             # 2x 4090-48) at user direction — benchmark showed 220 t/s decode,
-            # 7.2k t/s prefill, PLE prefix-cache re-reads. 27B remains
-            # deployed (vllm HR suspended) and can be re-added by flipping
-            # this entry back.
+            # 7.2k t/s prefill, PLE prefix-cache re-reads. The suspended 27B
+            # `vllm` HR was removed 2026-12-27 (recover from git history).
             - model_name: default
               litellm_params:
                 model: openai/IQ3_S
