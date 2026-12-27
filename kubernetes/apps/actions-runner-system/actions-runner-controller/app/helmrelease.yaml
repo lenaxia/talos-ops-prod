@@ -19,6 +19,26 @@ spec:
     # Explicit 1 closes the drift; the queued v0.44.45 release run starts
     # as soon as the controller reconciles.
     replicaCount: 1
+    # 2026-12-27: plan 06 set pod-security.kubernetes.io/enforce: restricted
+    # on the namespace (./namespace.yaml), but the 0.15.0 chart renders the
+    # manager with NO securityContext — every pod creation is rejected
+    # ("violates PodSecurity restricted:latest": allowPrivilegeEscalation,
+    # unrestricted capabilities, runAsNonRoot, seccompProfile), so the
+    # HelmRelease upgrade has been wedged on "Deployment ... InProgress"
+    # since the label landed and the queued release run can't start.
+    # The manager image is distroless nonroot (USER 65532) and only binds
+    # :8080, so it satisfies restricted cleanly. Note: the per-listener
+    # pods the controller creates for ACTIVE runner sets are chart-side
+    # objects, not rendered here — all runner sets are currently suspended.
+    podSecurityContext:
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
     metrics:
       controllerManagerAddr: ":8080"
       listenerAddr: ":8080"
