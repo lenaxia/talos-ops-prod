@@ -16,6 +16,12 @@ jobs:
       pull-requests: write
     steps:
       - name: Labeler
-        uses: actions/labeler@v7
+        # Pinned exact: the run has been startup_failure (0 jobs, workflow-file
+        # issue) on every pull_request_target since at least 2026-12-11 —
+        # 100/100 runs, zero successes — spanning the renovate v6 -> v7 float
+        # ref bumps. The file validates against the SchemaStore workflow schema
+        # and the action/tag resolve remotely, so the float ref is the
+        # remaining suspect; verify via workflow_dispatch after merge.
+        uses: actions/labeler@v7.0.0
         with:
           configuration-path: .github/labeler.yaml

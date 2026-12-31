@@ -28,7 +28,7 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from .conftest import PACKAGES_DIR, local, targets, tick
+from .conftest import PACKAGES_DIR, drain, fire_step, local, targets, tick
 
 # automation id -> (package that now owns it, digest of the automation as it
 # existed in the UI store). Change a digest only when the edit is intended.
@@ -276,28 +276,32 @@ async def test_exterior_baseline_off_at_sunrise_plus_15(hass, service_calls, fre
 # ---------------------------------------------------------------------------
 
 async def test_laundry_light_hold_resets_on_new_motion(hass, service_calls, freezer):
+    """Wait-for-trigger harness note: once the script enters its
+    `wait_for_trigger` (motion off held 2m30s) it stays suspended until the
+    hold completes, so block_till_done would deadlock — every interaction
+    after the first turn_on uses drain()/fire_step() (see conftest.drain)."""
     await seed(hass, {MOTION: "off", LAUNDRY_LIGHT: "off"})
     await load_package(hass, "laundry_motion")
 
     hass.states.async_set(MOTION, "on")
-    await hass.async_block_till_done()
+    await drain(hass)  # turn_on recorded, script suspends inside wait_for_trigger
     on_calls = service_calls["switch.turn_on"]
     assert len(on_calls) == 1
     assert targets(on_calls[0]) == {LAUNDRY_LIGHT}
 
     # Motion clears, then returns inside the hold: the light stays on.
     hass.states.async_set(MOTION, "off")
-    await hass.async_block_till_done()
-    await tick(hass, freezer, 100)
+    await drain(hass)  # hold timer arms at +150s
+    await fire_step(hass, freezer, 100)
     hass.states.async_set(MOTION, "on")
-    await hass.async_block_till_done()
-    await tick(hass, freezer, 100)
+    await drain(hass)  # hold cancelled, wait re-arms
+    await fire_step(hass, freezer, 100)
     assert service_calls["switch.turn_off"] == []
 
     # Let it stay clear past the hold and the light goes off.
     hass.states.async_set(MOTION, "off")
-    await hass.async_block_till_done()
-    await tick(hass, freezer, 170)
+    await drain(hass)  # hold timer arms at +150s
+    await fire_step(hass, freezer, 170)  # hold completes -> turn_off, script ends
     off_calls = service_calls["switch.turn_off"]
     assert len(off_calls) == 1
     assert targets(off_calls[0]) == {LAUNDRY_LIGHT}

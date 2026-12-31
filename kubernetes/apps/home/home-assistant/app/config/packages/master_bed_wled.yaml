@@ -46,6 +46,12 @@
 #     elsewhere, with the kid) + strip off + past bedtime
 #     a pad goes occupied -> unoccupied  -> strip 5% red [255,0,0]
 #     motion while the strip is on       -> strip 10% red
+#
+# 2026-12-31 FIX: the get-up triggers read `for: "00:02"` — HA parses that
+# as hh:mm = TWO MINUTES, not the intended 2 s electrical bounce filter
+# (this header and the DEBOUNCE OWNERSHIP note below both say 2 s, and the
+# tests encode 2 s). In production the get-up glow arrived 2 minutes after
+# your feet hit the floor. Now `for: "00:00:02"`.
 #     that person returns to bed         -> after 1 min strip 5% red,
 #                                           after 2 min strip off
 #     (two automations so room motion cannot restart the return countdown)
@@ -239,13 +245,13 @@ master_bed_wled:
           entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
           from: "on"
           to: "off"
-          for: "00:02"
+          for: "00:00:02"
           id: got_up_right
         - trigger: state
           entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_left
           from: "on"
           to: "off"
-          for: "00:02"
+          for: "00:00:02"
           id: got_up_left
         - trigger: state
           entity_id: binary_sensor.motion_sensor_gen2_motion_detection
@@ -290,13 +296,21 @@ master_bed_wled:
                   data:
                     brightness_pct: 5
                     rgb_color: [255, 0, 0]
-            # motion only escalates an ACTIVE night run (strip already on)
+            # motion only escalates an ACTIVE night run: the strip is lit
+            # AND red (the get-up signature). Walk-in glow is also "strip
+            # on" but orange — without the color check, every motion during
+            # the walk-in glow hijacked it to 10% red (2026-12-31 fix; the
+            # header always said "an ACTIVE night run").
             - conditions:
                 - condition: trigger
                   id: motion
                 - condition: state
                   entity_id: light.master_bedroom_wled_master_bed_main
                   state: "on"
+                - condition: template
+                  value_template: >-
+                    {{ state_attr('light.master_bedroom_wled_master_bed_main',
+                                  'rgb_color') == [255, 0, 0] }}
               sequence:
                 - action: light.turn_on
                   target:
@@ -334,10 +348,18 @@ master_bed_wled:
               after: "21:00:00"
             - condition: time
               before: "07:00:00"
-        # only meaningful during an active night run
+        # only meaningful during an active night run — the strip must be RED
+        # (the get-up/return signature). Strip-on alone is NOT a night run:
+        # the walk-in glow is also on, and without the color check getting
+        # into bed during walk-in glow hijacked it to 5% red then off
+        # (2026-12-31 fix; the header always said "while the strip is red").
         - condition: state
           entity_id: light.master_bedroom_wled_master_bed_main
           state: "on"
+        - condition: template
+          value_template: >-
+            {{ state_attr('light.master_bedroom_wled_master_bed_main',
+                          'rgb_color') == [255, 0, 0] }}
       actions:
         - delay: "00:01:00"
         - action: light.turn_on
