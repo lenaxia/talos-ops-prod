@@ -18,6 +18,8 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import asyncio
+
 import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.util import dt as dt_util
@@ -84,14 +86,40 @@ def targets(call: ServiceCall) -> set[str]:
 
 @pytest.fixture
 def light_calls(hass: HomeAssistant):
-    """Record light.turn_on / light.turn_off service calls."""
+    """Record light.turn_on / light.turn_off service calls and MIRROR the
+    recorded state (with the call's light attributes) into the state machine.
+
+    The mirror matters: packages read light state AND attributes in
+    conditions (the master bed strip gates walk-in on strip-off, and
+    night-run escalation/return on the strip being RED — rgb_color carries
+    the night-run-vs-walk-in distinction). A record-only stub leaves the
+    seeded state frozen forever and every state-gated branch after the
+    first call evaluates against a lie. (The switch stub in
+    test_garage_flash.py already did this — 2026-12-31.)
+
+    rgb_color is coerced to a TUPLE in the mirror: real HA light entities
+    store rgb_color as a tuple (homeassistant/components/light/__init__.py
+    does tuple(...) at both 2026.9.4 and 2026.10.2) and state_attr returns
+    it raw. Storing the write-side list here made every rgb-gated branch
+    pass against a representation production cannot produce (PR #3000
+    round 1, finding conftest-stub-list-representation). Conditions that
+    compare colors must use the `state_attr(...) | list == [...]` idiom
+    (rf_remote_wled.yaml:77)."""
     recorded: dict[str, list[ServiceCall]] = {"on": [], "off": []}
+    LIGHT_ATTR_KEYS = ("brightness", "brightness_pct", "rgb_color", "transition", "color_temp")
 
     async def turn_on(call: ServiceCall) -> None:
         recorded["on"].append(call)
+        attrs = {k: v for k, v in call.data.items() if k in LIGHT_ATTR_KEYS}
+        if "rgb_color" in attrs:
+            attrs["rgb_color"] = tuple(attrs["rgb_color"])
+        for eid in targets(call):
+            hass.states.async_set(eid, "on", attrs)
 
     async def turn_off(call: ServiceCall) -> None:
         recorded["off"].append(call)
+        for eid in targets(call):
+            hass.states.async_set(eid, "off")
 
     hass.services.async_register("light", "turn_on", turn_on)
     hass.services.async_register("light", "turn_off", turn_off)
@@ -108,3 +136,26 @@ async def tick(hass: HomeAssistant, freezer, seconds: float) -> None:
     freezer.tick(dt_util.dt.timedelta(seconds=seconds))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
+
+
+async def drain(hass: HomeAssistant, spins: int = 12) -> None:
+    """Let pending callbacks, script steps and service tasks settle WITHOUT
+    waiting for running scripts.
+
+    block_till_done waits for the script task, and a script suspended on a
+    `delay:` or `wait_for_trigger:` never completes until a later
+    async_fire_time_changed fires its timer — so ANY interaction that starts
+    or continues such a script must drain instead of block, or the test
+    deadlocks until the per-test timeout (this burned six 6h CI job caps
+    between 2026-12-20 and 2026-12-31; see test_garage_flash.py and
+    tests/hass/pytest.ini for the full story)."""
+    for _ in range(spins):
+        await asyncio.sleep(0)
+
+
+async def fire_step(hass: HomeAssistant, freezer, seconds: float) -> None:
+    """tick() for mid-flight scripts: advance the clock, fire HA's timers,
+    drain — but never block on a script that just entered a new delay."""
+    freezer.tick(dt_util.dt.timedelta(seconds=seconds))
+    async_fire_time_changed(hass)
+    await drain(hass)

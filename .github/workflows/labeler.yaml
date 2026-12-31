@@ -16,6 +16,17 @@ jobs:
       pull-requests: write
     steps:
       - name: Labeler
-        uses: actions/labeler@v7
+        # 100/100 startup_failure (0 jobs, "workflow file issue") on every
+        # pull_request_target since at least 2026-12-11 — zero successes ever.
+        # Verified: the file validates against the SchemaStore workflow
+        # schema, and refs/tags/v7 and v7.0.0 both resolve to the same
+        # upstream commit (bf12e9b), so ref resolution is NOT the cause —
+        # @v7 on main still startup_fails on 2026-12-31. GitHub exposes no
+        # parse error for job-less startup_failure runs via the API; the
+        # actual startup error needs the Actions UI. This pin is hygiene
+        # only. Verify via workflow_dispatch after merge; if it still fails,
+        # bisect the trigger block (pull_request_target is the only trigger
+        # unique to this file).
+        uses: actions/labeler@v7.0.0
         with:
           configuration-path: .github/labeler.yaml
