@@ -3,15 +3,24 @@
 # =============================================================================
 # While the ratgdo motor sensor reports the door as moving (any direction,
 # including obstruction reversals), flash the front door exterior light
-# (lights.front_door.exterior) with a
-# 1 s on / 1 s off duty cycle. When the motor stops, restore the light to
-# its pre-flash state (so the sunset schedule's "on" state survives).
+# (switch.on_off_switch) with a 1 s on / 1 s off duty cycle. When the motor
+# stops, restore the light to its pre-flash state (so the sunset schedule's
+# "on" state survives).
+#
+# 2026-12-31: the first flash action is the OPPOSITE of the light's current
+# state (start_on = not was_on). Before this, the loop always opened with
+# switch.turn_on, and a light that was already on (the typical dusk-schedule
+# state) showed no visible change until the second 1 s interval — the flash
+# looked like it "took a long time to start". The loop now alternates by
+# repeat.index parity against start_on, so iteration 1 always flips the
+# light to a different state than it is in. Parity (not live-state reads)
+# also keeps the alternation immune to Z-Wave command latency mid-loop.
 #
 # Caveat: the light is Z-Wave (each command is a radio transmission with
 # ~0.2-0.5 s latency), so the effective duty cycle stretches slightly.
 #
 # Tuning:
-#   - Duty cycle: edit the two delay values (keep them equal for 50%).
+#   - Duty cycle: edit the loop delay (1 s per state = 50% with equal on/off).
 #   - Light: swap flash_light / was_on / restore targets to another switch.
 #     NOTE: lights.front_door.entry (light.s2_dimmer) is the INTERIOR
 #     entryway dimmer — do not flash that one by mistake.
@@ -35,18 +44,31 @@ garage_flash_light:
       variables:
         flash_light: switch.on_off_switch
         was_on: "{{ is_state('switch.on_off_switch', 'on') }}"
+        # First flash must be a VISIBLE change: flip to the opposite of the
+        # current state (light on -> first action is OFF, light off -> ON).
+        start_on: "{{ not was_on }}"
       actions:
         - repeat:
             while: >
               {{ is_state('binary_sensor.garage_garage_door_opener_ratgdo_motor', 'on') }}
             sequence:
-              - action: switch.turn_on
-                target:
-                  entity_id: "{{ flash_light }}"
-              - delay: "00:00:01"
-              - action: switch.turn_off
-                target:
-                  entity_id: "{{ flash_light }}"
+              # Alternate by loop parity, never by re-reading the live state:
+              # odd iterations set the light to start_on, even iterations to
+              # the opposite. A state read mid-loop could observe a stale
+              # value while the Z-Wave command is still in flight and skip a
+              # flip; parity cannot.
+              - choose:
+                  - conditions:
+                      - condition: template
+                        value_template: "{{ (repeat.index is odd) == start_on }}"
+                    sequence:
+                      - action: switch.turn_on
+                        target:
+                          entity_id: "{{ flash_light }}"
+                default:
+                  - action: switch.turn_off
+                    target:
+                      entity_id: "{{ flash_light }}"
               - delay: "00:00:01"
         # deterministic final state = pre-flash state
         - if:
