@@ -308,9 +308,13 @@ master_bed_wled:
                   entity_id: light.master_bedroom_wled_master_bed_main
                   state: "on"
                 - condition: template
+                  # `| list` — HA reports rgb_color as a TUPLE; state_attr
+                  # returns it raw and Jinja tuple == list is always False
+                  # (PR #3000 round 1, wled-rgb-guard-tuple-vs-list; idiom
+                  # from rf_remote_wled.yaml:77).
                   value_template: >-
                     {{ state_attr('light.master_bedroom_wled_master_bed_main',
-                                  'rgb_color') == [255, 0, 0] }}
+                                  'rgb_color') | list == [255, 0, 0] }}
               sequence:
                 - action: light.turn_on
                   target:
@@ -356,10 +360,13 @@ master_bed_wled:
         - condition: state
           entity_id: light.master_bedroom_wled_master_bed_main
           state: "on"
+        # `| list` — HA reports rgb_color as a TUPLE; state_attr returns it
+        # raw and Jinja tuple == list is always False (PR #3000 round 1,
+        # wled-rgb-guard-tuple-vs-list; idiom from rf_remote_wled.yaml:77).
         - condition: template
           value_template: >-
             {{ state_attr('light.master_bedroom_wled_master_bed_main',
-                          'rgb_color') == [255, 0, 0] }}
+                          'rgb_color') | list == [255, 0, 0] }}
       actions:
         - delay: "00:01:00"
         - action: light.turn_on

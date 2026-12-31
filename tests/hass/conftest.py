@@ -91,17 +91,28 @@ def light_calls(hass: HomeAssistant):
 
     The mirror matters: packages read light state AND attributes in
     conditions (the master bed strip gates walk-in on strip-off, and
-    night-run escalation on the strip being RED — rgb_color carries the
-    night-run-vs-walk-in distinction). A record-only stub leaves the seeded
-    state frozen forever and every state-gated branch after the first call
-    evaluates against a lie. (The switch stub in test_garage_flash.py
-    already did this — 2026-12-31.)"""
+    night-run escalation/return on the strip being RED — rgb_color carries
+    the night-run-vs-walk-in distinction). A record-only stub leaves the
+    seeded state frozen forever and every state-gated branch after the
+    first call evaluates against a lie. (The switch stub in
+    test_garage_flash.py already did this — 2026-12-31.)
+
+    rgb_color is coerced to a TUPLE in the mirror: real HA light entities
+    store rgb_color as a tuple (homeassistant/components/light/__init__.py
+    does tuple(...) at both 2026.9.4 and 2026.10.2) and state_attr returns
+    it raw. Storing the write-side list here made every rgb-gated branch
+    pass against a representation production cannot produce (PR #3000
+    round 1, finding conftest-stub-list-representation). Conditions that
+    compare colors must use the `state_attr(...) | list == [...]` idiom
+    (rf_remote_wled.yaml:77)."""
     recorded: dict[str, list[ServiceCall]] = {"on": [], "off": []}
     LIGHT_ATTR_KEYS = ("brightness", "brightness_pct", "rgb_color", "transition", "color_temp")
 
     async def turn_on(call: ServiceCall) -> None:
         recorded["on"].append(call)
         attrs = {k: v for k, v in call.data.items() if k in LIGHT_ATTR_KEYS}
+        if "rgb_color" in attrs:
+            attrs["rgb_color"] = tuple(attrs["rgb_color"])
         for eid in targets(call):
             hass.states.async_set(eid, "on", attrs)
 

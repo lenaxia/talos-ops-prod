@@ -216,13 +216,15 @@ async def test_walkin_treats_unavailable_pads_as_empty(hass, wled_calls, freezer
 async def test_walkin_skipped_when_strip_already_on(hass, wled_calls, freezer):
     await arm(hass, freezer, local(21, 20), wled_main="on")
 
+    await walk_to(hass, freezer, local(21, 30))  # pads cleared 10 min: bounce passes
     await fire_motion(hass)
     await tick(hass, freezer, 2)
 
-    # The walk-in is blocked by the strip-on condition; the night-run motion
-    # escalation is blocked too — it only escalates an ACTIVE night run (the
-    # strip RED), and a strip that is already lit without a night run in
-    # progress stays untouched (2026-12-31 rgb guard).
+    # With the 2 s bounce long past, the WALK-IN strip-on guard itself blocks
+    # (this is the F1 strip-on coverage). The night-run motion escalation is
+    # blocked too — it only escalates an ACTIVE night run (the strip RED),
+    # and a strip lit without a night run in progress stays untouched
+    # (2026-12-31 rgb guard).
     assert wled_calls["on"] == []
 
 
