@@ -33,4 +33,13 @@ jobs:
     with:
       version: v0.2.32
       project_name: talos-ops-prod
+      # agentic-actor-coder[bot] is this repo's coding-agent app (JWT-issued
+      # installation tokens; commits authored as agentic-actor-coder[bot]).
+      # App bots can never be collaborators, so without this entry every PR it
+      # authors is refused pre-LLM by the opencode startup permission assert
+      # (seen on PR #2999 round 1: "PR author is not a repository
+      # collaborator"). Listed actors run in TOKEN mode; the assert still
+      # applies to everyone else. Deliberate, exact-login trust decision —
+      # never wildcards.
+      trusted_app_bots: '["agentic-actor-coder[bot]"]'
 
