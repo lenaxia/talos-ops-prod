@@ -42,7 +42,7 @@ bedroom_blinds:
           entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
           to: "on"
           for: "00:10:00"
-        # re-arm: bed path's 20-min trigger fired once, before the window
+        # re-arm: bed path's 10-min trigger fired once, before the window
         - trigger: time
           at: "21:00:00"
       conditions:
