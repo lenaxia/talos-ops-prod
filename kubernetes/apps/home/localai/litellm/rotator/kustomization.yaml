@@ -11,3 +11,4 @@ resources:
   - script.yaml
   - pushsecret.yaml
   - cronjob.yaml
+  - secret.sops.yaml

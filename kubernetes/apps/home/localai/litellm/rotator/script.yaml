@@ -1,7 +1,7 @@
 ---
-# plan 11 phase 2: the in-cluster rotator. POSIX sh (busybox ash,
-# alpine/k8s image: kubectl + curl + jq). Wraps the SAME flow as
-# scripts/rotate-litellm-key.sh minus the operator:
+# plan 11 phase 2: the in-cluster rotator. POSIX sh (busybox ash;
+# ghcr.io/lenaxia/k8s-psql image: kubectl + psql + gh + curl + jq).
+# Wraps the SAME flow as scripts/rotate-litellm-key.sh minus the operator:
 #
 #   generate (metadata copy, temp alias)
 #   → handoff Secret (values never in git, never in argv)
@@ -23,6 +23,22 @@
 # managed key; INVARIANT: handoff field == BWS value == target Secret value
 # at all times except mid-rotation (PushSecret replace-pushes the unchanged
 # siblings as no-ops).
+#
+# DB access (2026-12-31 hardening): network SQL to defaultpg-rw as the
+# litellm APP user (DATABASE_URL from home/litellm — the same secret the
+# master key comes from), TLS via the CNPG CA (databases/cnpg-ca-secret,
+# resourceNames-scoped read). The databases pods/exec Role is GONE — the
+# SA can no longer exec into any database pod.
+#
+# GH fleet (2026-12-31): CI keys (github/lenaxia/*, S5 class) rotate
+# monthly too. Credential = GitHub App PEM (flux-system/
+# litellm-key-rotator-github-app); each run mints a 1h installation token
+# (RS256 JWT) and delivers via `gh secret set` (gh does the libsodium
+# sealed-box against the repo public key). Verification is the repo
+# secret's updatedAt timestamp — there is NO read-back for Actions secrets,
+# so the gate order is: generate → deliver → auth-check the NEW key → only
+# then retire old. Secret absent or placeholder ⇒ fleet skipped with a
+# warning (not a failure) until the operator creates the App.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -64,17 +80,47 @@ data:
     open-webui openwebui-litellm openwebui-litellm OPENAI_API_KEY app.kubernetes.io/name=openwebui OPENAI_API_KEY
     "
 
-    PGPOD=""
-    pgpod() {
-      [ -n "$PGPOD" ] && { printf '%s' "$PGPOD"; return 0; }
-      PGPOD=$(kubectl get pods -n databases -l cnpg.io/cluster=defaultpg,role=primary \
-        -o jsonpath='{.items[0].metadata.name}')
-      [ -n "$PGPOD" ] || { echo "FAIL: no CNPG primary found"; return 1; }
-      printf '%s' "$PGPOD"
+    # SQL via the network, as the litellm APP user — never pods/exec.
+    # DATABASE_URL lives in home/litellm next to the master key (same
+    # resourceNames-scoped read). TLS: CNPG CA with verify-ca.
+    CACERT=/tmp/ca.crt
+    fetch_ca() {
+      [ -s "$CACERT" ] && return 0
+      kubectl -n databases get secret cnpg-ca-secret \
+        -o jsonpath='{.data.ca\.crt}' | base64 -d > "$CACERT"
+      [ -s "$CACERT" ] || { echo "FAIL: CNPG CA unreadable"; return 1; }
     }
-    dbq() { # dbq <sql> — single value/statement via kubectl exec
-      kubectl exec -n databases "$(pgpod)" -c postgres -- \
-        psql -U postgres -d litellm -tAc "$1"
+    db_env() { # db_env <url> — decompose a postgres URL into libpq env vars
+      # creds stay in env (never argv); passwords are machine-generated
+      # hex — no URL-encoding edge cases
+      PGUSER=$(printf '%s' "$1" | sed -E 's#^[^:]+://([^:@]+):.*#\1#')
+      PGPASSWORD=$(printf '%s' "$1" | sed -E 's#^[^:]+://[^:@]+:([^@]+)@.*#\1#')
+      local rest
+      rest=$(printf '%s' "$1" | sed -E 's#^[^:]+://[^@]+@##')
+      PGHOST=$(printf '%s' "$rest" | sed -E 's#^([^:/?]+).*#\1#')
+      PGPORT=$(printf '%s' "$rest" | sed -E 's#^[^:/?]+:?([0-9]+)?.*#\1#')
+      PGPORT=${PGPORT:-5432}
+      PGDATABASE=$(printf '%s' "$rest" | sed -E 's#^[^?]+/([^/?]+).*#\1#')
+      export PGUSER PGPASSWORD PGHOST PGPORT PGDATABASE
+      export PGSSLMODE=verify-ca PGSSLROOTCERT="$CACERT"
+    }
+    LITELLM_DB_URL=""
+    dbq() { # dbq <sql> — single value/statement
+      fetch_ca || return 1
+      [ -n "$LITELLM_DB_URL" ] || LITELLM_DB_URL=$(kubectl -n home get secret litellm \
+        -o jsonpath='{.data.DATABASE_URL}' | base64 -d)
+      [ -n "$LITELLM_DB_URL" ] || { echo "FAIL: DATABASE_URL unreadable"; return 1; }
+      db_env "$LITELLM_DB_URL"
+      psql -v ON_ERROR_STOP=1 -tAc "$1"
+    }
+    OW_DB_URL=""
+    owq() { # owq <sql> — openwebui app DB (its own DATABASE_URL)
+      fetch_ca || return 1
+      [ -n "$OW_DB_URL" ] || OW_DB_URL=$(kubectl -n home get secret openwebui \
+        -o jsonpath='{.data.DATABASE_URL}' | base64 -d)
+      [ -n "$OW_DB_URL" ] || { echo "FAIL: openwebui DATABASE_URL unreadable"; return 1; }
+      db_env "$OW_DB_URL"
+      psql -v ON_ERROR_STOP=1 -tAc "$1"
     }
     master() {
       [ -n "$MASTER" ] && return 0
@@ -110,6 +156,142 @@ data:
         | jq --arg k "$1" --arg v "$2" \
              '.data[$k] = $v | .metadata |= {name: .name, namespace: .namespace, labels: .labels}' \
         | kubectl apply -f - >/dev/null
+    }
+
+    # --- GH fleet (CI keys): alias|owner/repo|secret-name|days ------------
+    # In-cluster delivery of github/lenaxia/* keys (S5 class — the old key
+    # is usually already expired, so rotate with --delete-old semantics in
+    # one shot). Credential: GitHub App (Secrets: read/write) installed on
+    # the repos; PEM + ids in flux-system/litellm-key-rotator-github-app.
+    # gh does the libsodium sealed-box against the repo public key; the
+    # value travels via stdin only. Verification = updatedAt timestamp (no
+    # read-back exists for Actions secrets).
+    GH_FLEET_SECRET=litellm-key-rotator-github-app
+    GFLEET="
+    github/lenaxia/ai-or-not|lenaxia/ai-or-not|OPENAI_API_KEY|90
+    github/lenaxia/containers|lenaxia/containers|OPENAI_API_KEY|90
+    github/lenaxia/functions|lenaxia/functions|OPENAI_API_KEY|90
+    github/lenaxia/ai-workflows|lenaxia/ai-workflows|OPENAI_API_KEY|90
+    github/lenaxia/TinyRSVP|lenaxia/TinyRSVP|OPENAI_API_KEY|90
+    github/lenaxia/gokore|lenaxia/gokore|OPENAI_API_KEY|90
+    github/lenaxia/k8s-mendabot|lenaxia/k8s-mendabot|OPENAI_API_KEY|90
+    github/lenaxia/rathena-client|lenaxia/rathena-client|OPENAI_API_KEY|90
+    github/lenaxia/mini4wd-track-editor|lenaxia/mini4wd-track-editor|OPENAI_API_KEY|90
+    "
+
+    gh_enabled=false
+    GH_TOKEN_VAL=""
+    gh_setup() { # read App creds; skip the fleet (warn-only) until configured
+      [ "$DRY_RUN" = true ] && { gh_enabled=true; return 0; }
+      kubectl -n "$STATE_NS" get secret "$GH_FLEET_SECRET" >/dev/null 2>&1 \
+        || { echo "GH fleet skipped: secret $GH_FLEET_SECRET absent (GitHub App not set up — runbook §S5)"; return 1; }
+      APP_ID=$(kubectl -n "$STATE_NS" get secret "$GH_FLEET_SECRET" -o jsonpath='{.data.app-id}' | base64 -d)
+      INSTALL_ID=$(kubectl -n "$STATE_NS" get secret "$GH_FLEET_SECRET" -o jsonpath='{.data.app-installation-id}' | base64 -d)
+      kubectl -n "$STATE_NS" get secret "$GH_FLEET_SECRET" \
+        -o jsonpath='{.data.app-private-key}' | base64 -d > /tmp/app.pem
+      case "$APP_ID" in ""|REPLACE*) echo "GH fleet skipped: $GH_FLEET_SECRET still a placeholder"; return 1;; esac
+      [ -n "$INSTALL_ID" ] && [ -s /tmp/app.pem ] \
+        || { echo "FAIL: GH App secret incomplete (installation id / pem)"; FAILURES=$((FAILURES+1)); return 1; }
+      gh_enabled=true
+    }
+    gh_b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+    gh_token() { # gh_token — mint a 1h installation token via RS256 JWT (cached)
+      [ -n "$GH_TOKEN_VAL" ] && return 0
+      local now h p s resp
+      now=$(date +%s)
+      h=$(printf '{"alg":"RS256","typ":"JWT"}' | gh_b64url)
+      p=$(printf '{"iat":%s,"exp":%s,"iss":"%s"}' "$((now-30))" "$((now+540))" "$APP_ID" | gh_b64url)
+      s=$(printf '%s.%s' "$h" "$p" | openssl dgst -sha256 -sign /tmp/app.pem -binary | gh_b64url) \
+        || { echo "FAIL: GH JWT signing"; FAILURES=$((FAILURES+1)); return 1; }
+      resp=$(curl -sf -X POST -H "Authorization: Bearer $h.$p.$s" \
+        -H 'Accept: application/vnd.github+json' \
+        "https://api.github.com/app/installations/$INSTALL_ID/access_tokens") \
+        || { echo "FAIL: GH installation token"; FAILURES=$((FAILURES+1)); return 1; }
+      GH_TOKEN_VAL=$(printf '%s' "$resp" | jq -r .token)
+      { [ -n "$GH_TOKEN_VAL" ] && [ "$GH_TOKEN_VAL" != "null" ]; } \
+        || { echo "FAIL: GH empty installation token"; FAILURES=$((FAILURES+1)); return 1; }
+    }
+    gh_secret_set() { # gh_secret_set <repo> <name> <value>
+      gh_token || return 1
+      printf '%s' "$3" | GH_TOKEN="$GH_TOKEN_VAL" gh secret set "$2" -R "$1" >/dev/null \
+        || { echo "FAIL: gh secret set $1:$2"; FAILURES=$((FAILURES+1)); return 1; }
+      local updated
+      updated=$(GH_TOKEN="$GH_TOKEN_VAL" gh secret list -R "$1" --json name,updatedAt 2>/dev/null \
+        | jq -r --arg n "$2" '.[] | select(.name == $n) | .updatedAt')
+      [ -n "$updated" ] \
+        || { echo "FAIL: gh:$1:$2 not in secret list after push"; FAILURES=$((FAILURES+1)); return 1; }
+      echo "delivered to gh:$1:$2 (updatedAt $updated)"
+    }
+
+    rotate_gh() { # rotate_gh <alias> <repo> <secret-name> <days>
+      alias="$1" repo="$2" sname="$3" gdays="$4"
+      echo "=== [$alias] (gh)"
+      last=$(state_get "lastRotation.$alias"); last="${last:-0}"
+      now=$(date +%s)
+      if [ "$FORCE" != true ] && [ $(( (now - last) / 86400 )) -lt "$INTERVAL_DAYS" ]; then
+        echo "skip: rotated $(( (now - last) / 86400 ))d ago (interval ${INTERVAL_DAYS}d)"
+        return 0
+      fi
+
+      old_row=$(dbq "SELECT row_to_json(t) FROM (SELECT token, key_alias, expires, max_budget, spend, \
+          models, aliases, config, team_id, user_id, permissions, tpm_limit, rpm_limit, \
+          max_parallel_requests, metadata, budget_duration, organization_id \
+        FROM \"LiteLLM_VerificationToken\") t WHERE key_alias = '$alias'")
+      [ -n "$old_row" ] || { echo "FAIL: no litellm key '$alias'"; FAILURES=$((FAILURES+1)); return 0; }
+      old_hash=$(printf '%s' "$old_row" | jq -r .token)
+
+      # a stale pending from an aborted run blocks the unique-alias generate;
+      # its value is unrecoverable (hash-only) — drop it, this run re-delivers
+      pend=$(dbq "SELECT token FROM \"LiteLLM_VerificationToken\" WHERE key_alias = '${alias}-rotating'")
+      [ -n "$pend" ] && api POST /key/delete "{\"keys\":[\"$pend\"]}" >/dev/null 2>&1
+      true
+
+      payload=$(jq -c -n --argjson row "$old_row" \
+        --arg alias "${alias}-rotating" --arg rotated_from "$old_hash" \
+        --arg rotated_at "$(date -u +%F)" --arg duration "${gdays}d" '
+        ($row | {key_alias, models, aliases, config, team_id, user_id, permissions,
+                  tpm_limit, rpm_limit, max_parallel_requests, metadata,
+                  max_budget, budget_duration, organization_id}
+          | with_entries(select(.value != null)))
+        | .key_alias = $alias
+        | .metadata = ((.metadata // {}) +
+            {rotated_from: $rotated_from, rotated_at: $rotated_at, rotation_spend_carry: 0})
+        | .duration = $duration')
+      if [ "$DRY_RUN" = true ]; then
+        echo "DRY-RUN: would rotate '$alias' (expiry ${gdays}d), push to gh:$repo:$sname,"
+        echo "         auth-check the new key, retire old, re-attribute, rename back"
+        return 0
+      fi
+
+      resp=$(api POST /key/generate "$payload") || { echo "FAIL: /key/generate"; FAILURES=$((FAILURES+1)); return 0; }
+      newkey=$(printf '%s' "$resp" | jq -r '.key')
+      [ "${#newkey}" -gt 10 ] || { echo "FAIL: generate response missing key"; FAILURES=$((FAILURES+1)); return 0; }
+      printf '%s' "$newkey" > /tmp/newkey
+      newfp=$(fp < /tmp/newkey)
+
+      gh_secret_set "$repo" "$sname" "$(cat /tmp/newkey)" || { rm -f /tmp/newkey; return 0; }
+      rm -f /tmp/newkey
+
+      # auth-check the NEW key before retiring anything
+      code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $newkey" \
+        "$LITELLM_BASE/v1/models" 2>/dev/null || echo 000)
+      [ "$code" = 200 ] || { echo "FAIL: new key auth-check HTTP $code"; FAILURES=$((FAILURES+1)); return 0; }
+
+      new_hash=$(dbq "SELECT token FROM \"LiteLLM_VerificationToken\" WHERE key_alias = '${alias}-rotating'")
+      [ "${#new_hash}" -eq 64 ] || { echo "FAIL: new key row not found"; FAILURES=$((FAILURES+1)); return 0; }
+      api POST /key/delete "{\"keys\":[\"$old_hash\"]}" >/dev/null \
+        || { echo "FAIL: old key delete"; FAILURES=$((FAILURES+1)); return 0; }
+      api POST /key/update "{\"key\":\"$new_hash\",\"key_alias\":\"$alias\"}" >/dev/null \
+        || echo "WARN: rename-back failed — key keeps alias '$alias-rotating'" >&2
+      out=$(dbq "UPDATE \"LiteLLM_SpendLogs\" SET api_key = '$new_hash' WHERE api_key = '$old_hash'") || out=""
+      logsum=$(dbq "SELECT coalesce(sum(spend), 0) FROM \"LiteLLM_SpendLogs\" WHERE api_key = '$new_hash'")
+      if [ "$(printf '%s' "$logsum" | jq -r '. > 0')" = true ]; then
+        api POST /key/update "{\"key\":\"$new_hash\",\"spend\":$logsum}" >/dev/null || true
+      fi
+      state_put "lastRotation.$alias" "$now" || true
+      state_put "lastHash.$alias" "$new_hash" || true
+      state_put "status.$alias" "ok $(date -u +%FT%TZ) fp=$newfp" || true
+      echo "OK (gh delivery: $repo:$sname, expiry ${gdays}d, $logsum spend carried)"
     }
 
     FAILURES=0
@@ -242,11 +424,8 @@ data:
       # entry and restart, or the app keeps presenting the retired key
       # (2026-12-02 incident). Values piped, never printed.
       if [ "$alias" = "open-webui" ]; then
-        dburl=$(kubectl -n home get secret openwebui -o jsonpath='{.data.DATABASE_URL}' | base64 -d)
-        base_urls=$(kubectl exec -n databases "$(pgpod)" -c postgres -- sh -c \
-          "psql '$dburl' -tA -c \"SELECT value FROM config WHERE key='openai.api_base_urls'\"" 2>/dev/null)
-        keys=$(kubectl exec -n databases "$(pgpod)" -c postgres -- sh -c \
-          "psql '$dburl' -tA -c \"SELECT value FROM config WHERE key='openai.api_keys'\"" 2>/dev/null)
+        base_urls=$(owq "SELECT value FROM config WHERE key='openai.api_base_urls'" 2>/dev/null)
+        keys=$(owq "SELECT value FROM config WHERE key='openai.api_keys'" 2>/dev/null)
         idx=$(printf '%s' "$base_urls" | jq -r 'to_entries | map(select(.value | test("thekao")))[0].key')
         if [ -n "$idx" ] && [ "$idx" != "null" ]; then
           # stage the value FIRST (2026-12-02 bug: jq --rawfile ran before
@@ -258,11 +437,10 @@ data:
           [ -n "$newkeys" ] && [ "$(printf '%s' "$newkeys" | jq -r 'type')" = "array" ] \
             || { echo "FAIL: openwebui hook produced bad JSON"; FAILURES=$((FAILURES+1)); rm -f /tmp/newkey; return 0; }
           printf "UPDATE config SET value='%s' WHERE key='openai.api_keys';\n" "$newkeys" \
-            | kubectl exec -i -n databases "$(pgpod)" -c postgres -- sh -c "psql '$dburl'" >/dev/null \
+            | { db_env "$OW_DB_URL"; psql -v ON_ERROR_STOP=1 -tA; } >/dev/null \
             || { echo "FAIL: openwebui config DB update"; FAILURES=$((FAILURES+1)); rm -f /tmp/newkey; return 0; }
           # read-back: the stored entry must actually contain the new value
-          stored=$(kubectl exec -n databases "$(pgpod)" -c postgres -- sh -c \
-            "psql '$dburl' -tA -c \"SELECT value FROM config WHERE key='openai.api_keys'\"" 2>/dev/null)
+          stored=$(owq "SELECT value FROM config WHERE key='openai.api_keys'" 2>/dev/null)
           printf '%s' "$stored" | jq -e --rawfile v /tmp/newkey 'index($v) != null' >/dev/null \
             || { echo "FAIL: openwebui config DB read-back mismatch"; FAILURES=$((FAILURES+1)); rm -f /tmp/newkey; return 0; }
           rm -f /tmp/newkey
@@ -490,6 +668,17 @@ data:
       if [ -n "$ONLY" ] && [ "$ONLY" != "$alias" ]; then continue; fi
       rotate_appfile "$alias" "$pod" "$container" "$file" "$workload"
     done < /tmp/afleet.txt
+
+    gh_setup || true
+    if [ "$gh_enabled" = true ]; then
+      printf '%s\n' "$GFLEET" | grep -v '^$' > /tmp/gfleet.txt
+      while IFS='|' read -r galias grepo gname gdays; do
+        [ -n "$galias" ] || continue
+        if [ -n "$ONLY" ] && [ "$ONLY" != "$galias" ]; then continue; fi
+        rotate_gh "$galias" "$grepo" "$gname" "$gdays"
+      done < /tmp/gfleet.txt
+      rm -f /tmp/app.pem
+    fi
 
     if [ "$FAILURES" -gt 0 ]; then
       echo "run complete with $FAILURES failure(s) — job exits non-zero (alerts fire)"
