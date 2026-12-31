@@ -4,16 +4,19 @@
 # deliberately itemized — see the script ConfigMap for the flow they serve:
 #   - flux-system secrets/configmaps: the handoff Secret (live key values,
 #     never in git) and the state ConfigMap (timestamps + hashes only —
-#     hashes are not usable as keys)
+#     hashes are not usable as keys) + the GitHub App credential (GH fleet)
 #   - flux-system pushsecrets: annotate to trigger the BWS write
 #   - home externalsecrets: annotate to force an ESO sync
-#   - home secrets (named): read the litellm master key + verify target
-#     Secret fingerprints after sync
+#   - home secrets (named): read the litellm master key + DATABASE_URL
+#     (network SQL as the app user), openwebui's DATABASE_URL (hook), and
+#     verify target Secret fingerprints after sync
 #   - home pods + exec: the cutover gate reads the key env var's
 #     fingerprint from the running pod (hash only, value never printed)
-#   - databases pods + exec: psql on the CNPG primary (metadata copy,
-#     SpendLogs re-attribution, counter sync) — the same statements the
-#     workstation tool runs
+#   - databases secrets (named): ONLY the CNPG CA — TLS trust for the
+#     network SQL connection (verify-ca). 2026-12-31: the pods +
+#     pods/exec privileges are GONE; the rotator connects over the
+#     network as the litellm app user instead of exec'ing into the
+#     CNPG pod as superuser.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -85,12 +88,12 @@ metadata:
   name: litellm-key-rotator
   namespace: databases
 rules:
+  # TLS trust (verify-ca) for the network SQL connection — the ONLY thing
+  # this SA may touch in databases (2026-12-31: pods/exec removed)
   - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["get", "list"]
-  - apiGroups: [""]
-    resources: ["pods/exec"]
-    verbs: ["create"]
+    resources: ["secrets"]
+    resourceNames: ["cnpg-ca-secret"]
+    verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

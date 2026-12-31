@@ -1,9 +1,14 @@
 ---
 # plan 11 phase 2: monthly automated rotation (operator-selected cadence
-# 2026-12-02). alpine/k8s image (kubectl+curl+jq — the rbac-audit pattern);
-# the script ConfigMap is mounted read-only, /tmp is an emptyDir (the new
-# key value lands there and nowhere else). First real cycle should be
-# observed manually: `kubectl -n flux-system create job --from=cronjob/litellm-key-rotator litellm-key-rotator-manual`
+# 2026-12-02). ghcr.io/lenaxia/k8s-psql (build in lenaxia/containers:
+# alpine 3.22 + kubectl 1.35.3 checksum-verified + psql 17.12 + gh +
+# openssl; the k8s-psql VERSION tracks the CLUSTER's k8s minor, bump it
+# manually with cluster upgrades — no renovate annotation on purpose).
+# Package is private for now: pulls go through the ghcr-lenaxia pull
+# secret. The script ConfigMap is mounted read-only, /tmp is an emptyDir
+# (new key values, the CA cert and the App PEM land there and nowhere
+# else). First real cycle should be observed manually:
+# `kubectl -n flux-system create job --from=cronjob/litellm-key-rotator litellm-key-rotator-manual`
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -23,9 +28,11 @@ spec:
           restartPolicy: Never
           serviceAccountName: litellm-key-rotator
           automountServiceAccountToken: true
+          imagePullSecrets:
+            - name: ghcr-lenaxia
           containers:
             - name: rotate
-              image: docker.io/alpine/k8s:1.31.4
+              image: ghcr.io/lenaxia/k8s-psql:1.35.3
               securityContext:
                 runAsNonRoot: true
                 runAsUser: 1001

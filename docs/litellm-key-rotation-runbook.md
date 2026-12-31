@@ -74,6 +74,45 @@ the state ConfigMap (`litellm-key-rotator-state`) enforces the 30-day
 interval — use the job's script flags (`--force`, `--key <alias>`,
 `--dry-run`) to override.
 
+**Rotator internals (2026-12-31 hardening):** the job image is
+`ghcr.io/lenaxia/k8s-psql` (kubectl matching the cluster minor + psql +
+gh; build in `lenaxia/containers`). DB access is network SQL to
+`defaultpg-rw` as the **litellm app user** (`DATABASE_URL` from
+`home/litellm`, the same secret the master key comes from) with TLS
+verified against `databases/cnpg-ca-secret` — the `databases` pods/exec
+Role is gone (exec as superuser into any DB pod was the standing risk).
+Same flow for the openwebui hook (its own `DATABASE_URL`).
+
+## S1.5 — in-cluster GH fleet (CI keys, monthly, automated)
+
+The same CronJob also rotates the `github/lenaxia/*` CI keys (S5 class)
+and pushes each new `sk-` value straight into the repo's Actions secret
+via `gh secret set`. Credential: a dedicated **GitHub App** (Secrets:
+read/write + Metadata: read), installed on the nine CI-key repos, PEM +
+ids in `flux-system/litellm-key-rotator-github-app`; the job mints a
+1-hour installation token per run (RS256 JWT). While that secret is a
+placeholder the fleet is skipped with a warning — the S1 rotations are
+unaffected.
+
+**One-time setup (operator):**
+1. github.com → Settings → Developer settings → GitHub Apps → New GitHub
+   App: name `litellm-key-rotator`, no callback/webhook, permissions
+   **Secrets: Read and write** + Metadata: Read (repository).
+2. Install on the nine repos in `GFLEET` (rotator/script.yaml).
+3. Note the App ID (app settings), the installation ID (the URL of the
+   installed app's page), and download the `.pem`.
+4. Fill the placeholders:
+   `sops kubernetes/apps/home/localai/litellm/rotator/secret.sops.yaml`,
+   commit + push.
+5. Observe: `kubectl -n flux-system create job --from=cronjob/litellm-key-rotator litellm-key-rotator-manual`
+   — each gh key line should end `OK (gh delivery: …)`; verify a repo
+   secret's `updatedAt` (`gh secret list -R lenaxia/<repo>`).
+
+**Caveat:** Actions secrets cannot be read back, so the cutover proof for
+this fleet is delivery-timestamp + the new key's auth-check BEFORE the
+old one is retired. A workflow that read the old secret seconds before
+the push can 401 once — negligible for sparse CI keys.
+
 ## S2 — in-cluster consumer outside this repo
 
 Consumer holds its key in a live (Helm-managed, non-Flux) secret — e.g.
@@ -131,6 +170,21 @@ scripts/rotate-litellm-key.sh rotate <alias> --days 90 --delete-old --test
 # secret), then — no finisher needed, --delete-old already ran it:
 scripts/rotate-litellm-key.sh sync <alias>
 ```
+
+**CI keys (`github/lenaxia/*`, added 2026-12-31):** one-click via the
+catalog — each repo's Actions secret is `OPENAI_API_KEY` and delivery goes
+through the gh CLI (`--deliver gh:<owner>/<repo>:OPENAI_API_KEY`, sealed-box
+encryption handled by gh; value piped via stdin, never argv):
+
+```bash
+scripts/rotate-secret.sh litellm-key-gh-ai-workflows   # generate → deliver → auth-check → retire → re-attribute
+gh secret list -R lenaxia/ai-workflows                 # verify the updatedAt timestamp
+scripts/rotate-litellm-key.sh sync github/lenaxia/ai-workflows   # optional late-flush sweep
+```
+
+Verification is timestamp-only — GitHub Actions secrets cannot be read
+back, so there is no `test gh:` equivalent (the `--test` auth-check still
+validates the NEW key against litellm before the old one is retired).
 
 ## S6 — decommission
 
@@ -231,7 +285,7 @@ tool wrote a 64-hex hash as the "new key" — dead on arrival).
 | `LLMSafeSpaces K8s MCP` | k8s-mcp integration | live k8s secret (S2) |
 | `Terraform` | terraform runs | manual (S3) |
 | `Home Assistant`, `hass-openai-tts` | home assistant | manual (S3) |
-| `github/lenaxia/*`, `gh-talos-ops-prod`, `k8sGPT` | CI / automation | GitHub repo/org secrets (S3/S5) |
+| `github/lenaxia/*`, `gh-talos-ops-prod`, `k8sGPT` | CI / automation | GitHub repo/org secrets (S3/S5) — `github/lenaxia/<repo>` keys: one-click catalog (`litellm-key-gh-<repo>`, gh delivery, 2026-12-31) |
 | `mealie`, `paperless`, `changedetection.io`, … | app-side LLM features | check the app's secret store first (S2/S3) |
 
 ## Reference: manual API flow (fallback when the tool is unavailable)
