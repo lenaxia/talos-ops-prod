@@ -163,10 +163,17 @@ async def test_stage3_lights_out_after_20min_still_in_bed(hass, bed_calls, freez
     hass.states.async_set(PIR, "off")
     await drain(hass)
 
-    await fire_step(hass, freezer, 1200)      # the full 20-minute stillness
-    # stage 2 dimmed at +10 min, stage 3 goes dark at +20 min
+    await fire_step(hass, freezer, 660)      # past the 10-minute mark: stage 2 dims
+    assert len(bed_calls["on"]) == 1
     dim = [c for c in bed_calls["on"] if c.data.get("brightness_pct") == 10]
     assert len(dim) == 1
+    assert dim[0].data["transition"] == 2
+
+    # fire the 20-minute mark SEPARATELY: a single 1200 s fire delivers both
+    # for-timers in nondeterministic listener order (on CI stage 3 ran first,
+    # turning the lights off before stage 2's conditions were evaluated), so
+    # the escalation is asserted stepwise
+    await fire_step(hass, freezer, 600)      # the full 20-minute stillness
     assert len(bed_calls["off"]) == 1
     off = bed_calls["off"][0]
     assert targets(off) == {MAIN_LIGHTS}
