@@ -62,6 +62,49 @@ secrets:
   #   litellm-key-k8s-mcp            (LLMSafeSpaces K8s MCP)
   #   litellm-key-terraform          (Terraform, spend-attributed)
 
+  # --- LiteLLM virtual keys — CI consumers (github/lenaxia/* class, S5) ---
+  # Delivery = GitHub Actions repo secret via the gh CLI (--deliver gh:,
+  # 2026-12-31). These keys expire on purpose (90d) and are rotated with
+  # --delete-old (the old key is already dead at rotation time — S5):
+  #   scripts/rotate-secret.sh litellm-key-gh-<repo>
+  # Verification is the repo secret's updatedAt timestamp (no read-back).
+  litellm-key-gh-ai-workflows:
+    handler: litellm
+    params: {key: "github/lenaxia/ai-workflows", deliver: "gh:lenaxia/ai-workflows:OPENAI_API_KEY", days: 90, delete-old: true}
+    description: LiteLLM virtual key — lenaxia/ai-workflows Actions secret OPENAI_API_KEY
+  litellm-key-gh-ai-or-not:
+    handler: litellm
+    params: {key: "github/lenaxia/ai-or-not", deliver: "gh:lenaxia/ai-or-not:OPENAI_API_KEY", days: 90, delete-old: true}
+    description: LiteLLM virtual key — lenaxia/ai-or-not Actions secret OPENAI_API_KEY
+  litellm-key-gh-containers:
+    handler: litellm
+    params: {key: "github/lenaxia/containers", deliver: "gh:lenaxia/containers:OPENAI_API_KEY", days: 90, delete-old: true}
+    description: LiteLLM virtual key — lenaxia/containers Actions secret OPENAI_API_KEY
+  litellm-key-gh-functions:
+    handler: litellm
+    params: {key: "github/lenaxia/functions", deliver: "gh:lenaxia/functions:OPENAI_API_KEY", days: 90, delete-old: true}
+    description: LiteLLM virtual key — lenaxia/functions Actions secret OPENAI_API_KEY
+  litellm-key-gh-tinyrsvp:
+    handler: litellm
+    params: {key: "github/lenaxia/TinyRSVP", deliver: "gh:lenaxia/TinyRSVP:OPENAI_API_KEY", days: 90, delete-old: true}
+    description: LiteLLM virtual key — lenaxia/TinyRSVP Actions secret OPENAI_API_KEY
+  litellm-key-gh-gokore:
+    handler: litellm
+    params: {key: "github/lenaxia/gokore", deliver: "gh:lenaxia/gokore:OPENAI_API_KEY", days: 90, delete-old: true}
+    description: LiteLLM virtual key — lenaxia/gokore Actions secret OPENAI_API_KEY
+  litellm-key-gh-k8s-mendabot:
+    handler: litellm
+    params: {key: "github/lenaxia/k8s-mendabot", deliver: "gh:lenaxia/k8s-mendabot:OPENAI_API_KEY", days: 90, delete-old: true}
+    description: LiteLLM virtual key — lenaxia/k8s-mendabot Actions secret OPENAI_API_KEY
+  litellm-key-gh-rathena-client:
+    handler: litellm
+    params: {key: "github/lenaxia/rathena-client", deliver: "gh:lenaxia/rathena-client:OPENAI_API_KEY", days: 90, delete-old: true}
+    description: LiteLLM virtual key — lenaxia/rathena-client Actions secret OPENAI_API_KEY
+  litellm-key-gh-mini4wd-track-editor:
+    handler: litellm
+    params: {key: "github/lenaxia/mini4wd-track-editor", deliver: "gh:lenaxia/mini4wd-track-editor:OPENAI_API_KEY", days: 90, delete-old: true}
+    description: LiteLLM virtual key — lenaxia/mini4wd-track-editor Actions secret OPENAI_API_KEY
+
   # --- One-sided ESO/BWS-managed secrets (bws handler) ---
   # Source of truth is Bitwarden Secrets Manager; ESO syncs the in-cluster
   # Secret (refresh 30m) and Reloader restarts consumers. The sops copy in

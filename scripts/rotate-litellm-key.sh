@@ -38,6 +38,11 @@
 #                       app-owned file consumer (Home Assistant class):
 #                       replaces the value fingerprint-matched to the old
 #                       key, then restart the workload yourself
+#   --deliver gh:<owner>/<repo>:<secret-name>
+#                       push to a GitHub Actions repo secret via the gh CLI
+#                       (CI keys, github/lenaxia/* class — S5). Verification
+#                       is the secret's updatedAt timestamp; there is no
+#                       read-back (GitHub stores it encrypted).
 #   --test              auth-check the new key via /v1/models (free)
 #   --full-test MODEL   also run a 1-token completion through MODEL
 #   --delete-old        retire the old key immediately; default leaves it
@@ -355,6 +360,22 @@ deliver_appfile() { # deliver_appfile <ns>/<pod>/<container>/<file> <old-hash> <
   echo "      then finish with: $0 delete <key-alias>"
 }
 
+deliver_gh() { # deliver_gh <owner>/<repo> <secret-name> <value>
+  # GitHub Actions repo secret (CI keys — github/lenaxia/* class). gh handles
+  # the libsodium sealed-box encryption against the repo's public key; the
+  # value goes in via stdin only (never argv). No read-back is possible —
+  # verification is the updatedAt timestamp gh reports.
+  local repo="$1" sname="$2" value="$3"
+  command -v gh >/dev/null 2>&1 || die "gh CLI not found (delivery target: gh:$repo/$sname)"
+  gh auth status >/dev/null 2>&1 || die "gh not authenticated (gh auth login / GH_TOKEN)"
+  printf '%s' "$value" | gh secret set "$sname" -R "$repo" \
+    || die "gh secret set failed on $repo:$sname"
+  local fp; fp=$(printf '%s' "$value" | sha256sum | cut -c1-12)
+  echo "delivered to gh:$repo:$sname (fp=$fp, len=${#value})"
+  echo "NEXT: confirm the updatedAt timestamp: gh secret list -R $repo;"
+  echo "      CI picks the key up on its next run; finish with: $0 delete <key-alias>"
+}
+
 print_key_once() { # print_key_once <value> <key-id>
   echo "────────────────────────────────────────────────────────────────"
   echo " NEW LITELLM KEY (shown ONCE — not stored anywhere by this tool)"
@@ -456,6 +477,9 @@ cmd_rotate() {
     appfile:*)
       local aspec="${deliver#appfile:}"
       deliver_appfile "$aspec" "$old_hash" "$newkey" ;;
+    gh:*)
+      local gspec="${deliver#gh:}"
+      deliver_gh "${gspec%%:*}" "${gspec##*:}" "$newkey" ;;
     *) die "unknown --deliver target '$deliver'" ;;
   esac
 
