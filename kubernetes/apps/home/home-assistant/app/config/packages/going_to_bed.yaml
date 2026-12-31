@@ -1,0 +1,199 @@
+# =============================================================================
+# Going to Bed package — the motion-tied bedtime sequence (3 stages)
+# =============================================================================
+# Rebuilt 2026-12-31 in code. The original "Going to Bed Automation -
+# Stage 1/2/3" were UI-created automations (numeric ids 1733722673263 /
+# 1733722632219 / 1733722734784) that lived in /config/automations.yaml and
+# were silently orphaned by the 2026-12-20 GitOps cutover (unavailable since
+# 21:43 UTC that day; configs unrecoverable — verified against the repo
+# mirror, traces, editor API and recorder). This package is the
+# reconstruction: three stages, all tied to the master bedroom PIR
+# (binary_sensor.motion_sensor_gen2_motion_detection), all inside the night
+# window (after 21:00 / before 07:00 — same as bedroom_blinds and the
+# master_bed_wled flows). The old numeric-id entities remain orphaned ghosts
+# until deleted in the UI; these automations deliberately do NOT reuse those
+# ids.
+#
+# THE THREE STAGES
+#
+# Stage 1 — arrival (motion, bed empty, room dark)
+#     First night-time motion in the master bedroom with nobody in bed and
+#     the room lights off -> the room lights come on at 30% (see with, get
+#     ready for bed). Runs alongside master_bed_wled's walk-in (F1), which
+#     lights the strip glow for the same event — the room light and the
+#     strip together are the intended arrival effect.
+#
+# Stage 2 — wind-down (in bed, still for 10 min)
+#     Either pad occupied and the PIR has been clear for 10 minutes while
+#     the room lights are still on -> dim the room lights to 10%. Stillness
+#     + in bed = settling in; a reader holding still triggers this too, so
+#     the dim is a cue, not a shutdown (the lights stay at 10%).
+#
+# Stage 3 — lights out (in bed, still for 20 min)
+#     Same conditions, 20 minutes -> the room lights go off with a 3 s fade.
+#     This is the lights-out WITHOUT a switch event, so it chains: the
+#     master_bed_wled goodnight (F2) watches the main lights go off and
+#     runs the blinds/strip wind-down exactly as if the switch had been
+#     pressed (its settled check needs >= 20 min of pad occupancy, which
+#     stage 3's own 20-minute stillness roughly guarantees).
+#
+# COORDINATION
+#   - bedroom_blinds closes the blinds on 10 min of pad contiguity — stage
+#     1 deliberately does NOT touch the blinds (night-time motion with an
+#     empty bed also happens when getting up pre-dawn, and the pads+window
+#     contiguity check there is the better blind signal).
+#   - night_run (F3a) owns the strip when a settled sleeper gets up (pad
+#     flips off): stage 1 requires the bed EMPTY, so it stays out of that
+#     flow; partner still in bed + motion never blasts the room lights.
+#   - Stages 2/3 require a pad ON: a bedroom whose occupants are both up
+#     never dims or kills the lights behind them.
+#
+# Tuning:
+#   - Window: 21:00-07:00 — keep in sync with bedroom_blinds and
+#     master_bed_wled if it moves.
+#   - Arrival brightness: stage 1 brightness_pct (30).
+#   - Wind-down level: stage 2 brightness_pct (10).
+#   - Stillness thresholds: stage 2 `for: "00:10:00"`, stage 3
+#     `for: "00:20:00"` — stage 3 must be >= stage 2 (escalation order).
+# =============================================================================
+
+going_to_bed:
+
+  automation:
+    # -------------------------------------------------------------------------
+    # Stage 1 — arrival: night motion with an empty bed lights the room
+    # -------------------------------------------------------------------------
+    - id: going_to_bed_stage_1_arrival
+      alias: "GOING TO BED: Stage 1 — night motion lights the room (bed empty)"
+      description: >
+        After 21:00 (or overnight), motion in the master bedroom with nobody
+        in bed and the room lights off: room lights on at 30% so getting
+        ready for bed is not a dark crawl.
+      triggers:
+        - trigger: state
+          entity_id: binary_sensor.motion_sensor_gen2_motion_detection
+          to: "on"
+      conditions:
+        - condition: or
+          conditions:
+            - condition: time
+              after: "21:00:00"
+            - condition: time
+              before: "07:00:00"
+        - condition: template
+          value_template: >
+            {% set bounce = 2 %}
+            {% set ns = namespace(empty=true) %}
+            {% for pad in [
+                 'binary_sensor.master_bedroom_bed_presence_bed_occupied_left',
+                 'binary_sensor.master_bedroom_bed_presence_bed_occupied_right'] %}
+              {% set mat = states[pad] %}
+              {% if mat.state == 'on'
+                  or (mat.state == 'off'
+                      and (now() - mat.last_changed).total_seconds() < bounce) %}
+                {% set ns.empty = false %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.empty }}
+        - condition: state
+          entity_id: light.master_bedroom_lights
+          state: "off"
+      actions:
+        - action: light.turn_on
+          target:
+            entity_id: light.master_bedroom_lights
+          data:
+            brightness_pct: 30
+      mode: single
+
+    # -------------------------------------------------------------------------
+    # Stage 2 — wind-down: in bed and still for 10 min dims the room to 10%
+    # -------------------------------------------------------------------------
+    - id: going_to_bed_stage_2_wind_down
+      alias: "GOING TO BED: Stage 2 — in bed, still 10 min dims to 10%"
+      description: >
+        After 21:00 (or overnight), someone is in bed and the room PIR has
+        been clear for 10 minutes while the lights are still on: dim to 10%
+        as the wind-down cue.
+      triggers:
+        - trigger: state
+          entity_id: binary_sensor.motion_sensor_gen2_motion_detection
+          to: "off"
+          for: "00:10:00"
+      conditions:
+        - condition: or
+          conditions:
+            - condition: time
+              after: "21:00:00"
+            - condition: time
+              before: "07:00:00"
+        - condition: or
+          conditions:
+            - condition: state
+              entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_left
+              state: "on"
+            - condition: state
+              entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
+              state: "on"
+        - condition: state
+          entity_id: light.master_bedroom_lights
+          state: "on"
+        # don't re-dim an already-dim room: HA rounds brightness_pct 10 to
+        # brightness 26 (light/helper.py), so the threshold is >26 — exactly
+        # at the wind-down level the guard blocks, or every fresh stillness
+        # episode re-issues an identical turn_on to the whole group
+        # (PR #3002 round 1, going-to-bed-stage2-redim-guard). A light that
+        # reports no brightness attribute is treated as worth dimming.
+        - condition: template
+          value_template: >
+            {% set b = state_attr('light.master_bedroom_lights', 'brightness') %}
+            {{ b is none or b | int(255) > 26 }}
+      actions:
+        - action: light.turn_on
+          target:
+            entity_id: light.master_bedroom_lights
+          data:
+            brightness_pct: 10
+            transition: 2
+      mode: single
+
+    # -------------------------------------------------------------------------
+    # Stage 3 — lights out: in bed and still for 20 min kills the lights
+    # -------------------------------------------------------------------------
+    - id: going_to_bed_stage_3_lights_out
+      alias: "GOING TO BED: Stage 3 — in bed, still 20 min, lights out"
+      description: >
+        After 21:00 (or overnight), someone is in bed and the room PIR has
+        been clear for 20 minutes while the lights are still on: lights off
+        with a 3 s fade. Chains into the master_bed_wled goodnight (F2),
+        which sees the lights-out event and runs the strip wind-down.
+      triggers:
+        - trigger: state
+          entity_id: binary_sensor.motion_sensor_gen2_motion_detection
+          to: "off"
+          for: "00:20:00"
+      conditions:
+        - condition: or
+          conditions:
+            - condition: time
+              after: "21:00:00"
+            - condition: time
+              before: "07:00:00"
+        - condition: or
+          conditions:
+            - condition: state
+              entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_left
+              state: "on"
+            - condition: state
+              entity_id: binary_sensor.master_bedroom_bed_presence_bed_occupied_right
+              state: "on"
+        - condition: state
+          entity_id: light.master_bedroom_lights
+          state: "on"
+      actions:
+        - action: light.turn_off
+          target:
+            entity_id: light.master_bedroom_lights
+          data:
+            transition: 3
+      mode: single

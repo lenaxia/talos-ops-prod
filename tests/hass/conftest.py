@@ -104,13 +104,23 @@ def light_calls(hass: HomeAssistant):
     pass against a representation production cannot produce (PR #3000
     round 1, finding conftest-stub-list-representation). Conditions that
     compare colors must use the `state_attr(...) | list == [...]` idiom
-    (rf_remote_wled.yaml:77)."""
+    (rf_remote_wled.yaml:77).
+
+    Likewise, brightness is DERIVED from brightness_pct in the mirror
+    (round(255 * pct / 100), light/helper.py): production entities report
+    brightness, not the call-side brightness_pct — without the derivation,
+    brightness-gated conditions (going_to_bed stage 2) run against a
+    representation production cannot produce (PR #3002 round 1)."""
     recorded: dict[str, list[ServiceCall]] = {"on": [], "off": []}
     LIGHT_ATTR_KEYS = ("brightness", "brightness_pct", "rgb_color", "transition", "color_temp")
 
     async def turn_on(call: ServiceCall) -> None:
         recorded["on"].append(call)
         attrs = {k: v for k, v in call.data.items() if k in LIGHT_ATTR_KEYS}
+        if "brightness_pct" in attrs:
+            # production light entities report brightness (0-255), not the
+            # call-side brightness_pct — derive it the way HA does
+            attrs.setdefault("brightness", round(255 * attrs["brightness_pct"] / 100))
         if "rgb_color" in attrs:
             attrs["rgb_color"] = tuple(attrs["rgb_color"])
         for eid in targets(call):
