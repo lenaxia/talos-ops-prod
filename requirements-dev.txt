@@ -1,4 +1,10 @@
 # Dev/test requirements for the Home Assistant automation test harness.
+#
+# PYTHON VERSION: run this suite (locally and in CI) with Python 3.14 to
+# match the deployed container — ghcr.io/lenaxia/home-assistant:2026.9.4 is
+# built from home-assistant/amd64-base-python:3.14-alpine3.22
+# (/usr/local/bin/python3.14). phacc 0.13.373 also REQUIRES >= 3.14.
+#
 # pytest-homeassistant-custom-component pins an exact homeassistant version
 # (0.13.373 -> HA 2026.10.2): homeassistant must be pinned to that SAME
 # version or the resolver finds no solution. Keep the cluster HA image and

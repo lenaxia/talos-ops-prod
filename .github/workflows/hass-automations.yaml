@@ -24,7 +24,10 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.15"
+          # Match the Python major.minor of the deployed container
+          # (ghcr.io/lenaxia/home-assistant -> base-python 3.14-alpine3.22).
+          # setup-python resolves the latest 3.14.x patch.
+          python-version: "3.14"
           cache: pip
           cache-dependency-path: requirements-dev.txt
 
