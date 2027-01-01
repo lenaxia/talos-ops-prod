@@ -160,6 +160,14 @@ spec:
         name: ha-packages
         globalMounts:
           - path: /config/packages
+      ha-dashboards:
+        type: configMap
+        name: ha-dashboards
+        globalMounts:
+          # /config/dashboards is a mountpoint subdir, NOT a shadow of the
+          # PVC root — the lovelace dashboards config (packages/
+          # lovelace_dashboards.yaml) points here via filename.
+          - path: /config/dashboards
       ha-custom-sentences:
         type: configMap
         name: ha-custom-sentences
