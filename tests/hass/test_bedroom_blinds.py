@@ -159,6 +159,29 @@ async def test_closes_only_once_per_night_even_if_reopened(hass, cover_calls, fr
     assert len(cover_calls) == 1              # guard blocks close #2
 
 
+async def test_reclose_after_midnight_reopen_blocked(hass, cover_calls, freezer):
+    """The reported incident, replayed: close at 23:36, blinds reopened at
+    00:01, pad flap restarts contiguity, re-close attempt at 00:16 — the
+    after-midnight rollback branch of the guard (window start rolls back a
+    day) must block it."""
+    await arm_blinds(hass, freezer, local(23, 30))
+
+    hass.states.async_set(SERENA_MAT, "on")   # 23:30
+    await drain(hass)
+    await fire_step(hass, freezer, 600)       # 23:40 — close #1
+    assert len(cover_calls) == 1
+
+    hass.states.async_set(BLINDS, "open", BLINDS_POSITION)   # 00:01 reopen
+    await drain(hass)
+    hass.states.async_set(SERENA_MAT, "off")
+    await drain(hass)
+    hass.states.async_set(SERENA_MAT, "on")   # 00:06 — contiguity restarts
+    await drain(hass)
+    freezer.move_to(local(0, 16, day=6))      # 00:16 next day — trigger fires
+    await drain(hass)
+    assert len(cover_calls) == 1              # guard's rollback branch blocks
+
+
 async def test_next_night_allows_close_again(hass, cover_calls, freezer):
     await arm_blinds(hass, freezer, local(21, 5))
 
