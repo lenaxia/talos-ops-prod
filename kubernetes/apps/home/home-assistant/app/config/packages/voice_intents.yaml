@@ -44,6 +44,15 @@ voice_intents:
   # FLAC silently), which is why the ESPHome base advertises mp3 first.
   # CUTOVER (one-time): delete "ReSpeaker Kitchen -> Sonos TTS" in
   # Settings -> Automations once this package lands.
+  #
+  # GOTCHA (2027-01-01, silent multi-week outage): HA's device registry split
+  # the ReSpeaker's unified device into per-integration devices when 2026.9.4
+  # deployed — the trigger filtered on the DEAD pre-split device_id
+  # (03eff58ab24c18db7ddb45320e7770a7) and never fired; the Sonos went quiet
+  # with zero errors pointing at this automation (only a generic event-trigger
+  # warning about the split). The live esphome device id for ReSpeaker Kitchen
+  # is 3f4efb344dc8da57babde1fb3627754b (from Settings -> Devices; re-check it
+  # after any device-registry migration). test_sonos_tts_routing.py pins it.
   automation:
     - id: '1783706489856'
       alias: ReSpeaker Kitchen -> Sonos TTS
@@ -51,7 +60,7 @@ voice_intents:
       triggers:
       - event_type: esphome.tts_uri
         event_data:
-          device_id: 03eff58ab24c18db7ddb45320e7770a7
+          device_id: 3f4efb344dc8da57babde1fb3627754b
         trigger: event
       conditions: []
       actions:
