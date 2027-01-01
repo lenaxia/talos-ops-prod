@@ -31,10 +31,6 @@ configMapGenerator:
       - config/packages/kitchen_plug_alerts.yaml
       - config/packages/laundry_motion.yaml
       - config/packages/rf_remote_wled.yaml
-      # The bedtime state machine for the master bedroom lights, motion-tied
-      # (rebuilt 2026-12-31 in code; the UI-created "Going to Bed Automation
-      # Stage 1/2/3" were orphaned by the 2026-12-20 cutover).
-      - config/packages/going_to_bed.yaml
       # Ambient sunset-on / bedtime-off for the bed WLED strip (master light).
       # Sole owner of the strip since the per-segment nightlight package was
       # removed on 2026-12-21.
