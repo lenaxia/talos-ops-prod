@@ -1,0 +1,60 @@
+# =============================================================================
+# Sonos group presets — whole-house join / unjoin scripts
+# =============================================================================
+# One-touch grouping for the media dashboard (exposed as button cards on the
+# media-gitops dashboard). Fine-grained per-room grouping stays in the
+# Sonos more-info group editor; these scripts cover the two moves the
+# household actually makes:
+#
+#   join_all  — kitchen coordinator (the group the household already runs)
+#               pulls in Living Room, Dining Room, Pool Room and Bedroom
+#   unjoin_all — every speaker returns to solo
+#
+# media_player.join semantics: TARGET = the group coordinator (master),
+# data.group_members = the players pulled INTO that group. Kitchen is the
+# coordinator because it already owns the household's standing group.
+#
+# Speaker entity ids (Sonos integration, stable): kitchen is
+# media_player.kitchen_kitchen (coordinator), members are
+# media_player.living_room_2_2 / media_player.dining_room_dining_room /
+# media_player.pool_room_pool_room / media_player.bedroom_bedroom. The
+# Den pair (media_player.living_room_pair_living_room_pair) is excluded —
+# it is currently unavailable; append it to both lists if it comes back.
+# =============================================================================
+
+sonos_groups:
+
+  script:
+    sonos_speakers_join_all:
+      alias: "SONOS: Join all speakers to Kitchen"
+      description: >
+        Whole-house grouping: Living Room, Dining Room, Pool Room and
+        Bedroom join the Kitchen coordinator.
+      icon: mdi:speaker-multiple
+      mode: single
+      sequence:
+        - action: media_player.join
+          target:
+            entity_id: media_player.kitchen_kitchen
+          data:
+            group_members:
+              - media_player.living_room_2_2
+              - media_player.dining_room_dining_room
+              - media_player.pool_room_pool_room
+              - media_player.bedroom_bedroom
+
+    sonos_speakers_unjoin_all:
+      alias: "SONOS: Unjoin all speakers"
+      description: >
+        Break every group: Living Room, Dining Room, Pool Room and Bedroom
+        return to solo playback.
+      icon: mdi:speaker-off
+      mode: single
+      sequence:
+        - action: media_player.unjoin
+          target:
+            entity_id:
+              - media_player.living_room_2_2
+              - media_player.dining_room_dining_room
+              - media_player.pool_room_pool_room
+              - media_player.bedroom_bedroom

@@ -101,6 +101,29 @@ def test_dashboard_entities_exist_in_the_config_tree():
         "sensor.kitchen_firefly_livingroom_livingroom_sensor_temperature",
         "sensor.kitchen_firefly_livingroom_livingroom_sensor_humidity",
         "sensor.water_valve_actuator_air_temperature",
+        # Sonos speakers + group coordinator (verified live 2027-01-01)
+        "media_player.kitchen_kitchen",
+        "media_player.living_room_2_2",
+        "media_player.dining_room_dining_room",
+        "media_player.pool_room_pool_room",
+        "media_player.bedroom_bedroom",
+        "media_player.living_room_pair_living_room_pair",
+        # music source (Spotify integration; available during Connect sessions)
+        "media_player.spotify",
+        # TV: SHIELD Android TV + Plex client players (verified live 2027-01-01)
+        "media_player.shield",
+        "media_player.plex_plex_for_android_tv_firetv_stick_4k_max",
+        "media_player.plex_plex_for_android_tv_shield_android_tv",
+        "media_player.plex_plex_for_roku_roku_ultra",
+        "media_player.plex_bananie_plex_for_roku_bananiieeroku",
+        "media_player.plex_bananie_plex_for_apple_tv_apple_tv",
+        "media_player.plex_plex_for_ios_iphone",
+        "media_player.plex_bananie_plex_for_ios_iphone",
+        "media_player.plex_plex_for_windows_hitagi",
+        # voice satellites + tablet (present on the dashboard's player set)
+        "media_player.respeaker_kitchen_media_player",
+        "media_player.home_assistant_voice_0a18d2_media_player",
+        "media_player.tablet_media_player",
         # forecast source (Met.no — added via UI, see PR #3004)
         "weather.forecast_home",
     }
