@@ -38,10 +38,13 @@ configMapGenerator:
       # GitOps-managed Lovelace dashboard declaration (the dashboard CONTENT
       # file itself ships via the ha-dashboards ConfigMap at /config/dashboards)
       - config/packages/lovelace_dashboards.yaml
+      # Sonos group presets (whole-house join / unjoin buttons on media-gitops)
+      - config/packages/sonos_groups.yaml
   # GitOps-managed Lovelace dashboards (see packages/lovelace_dashboards.yaml)
   - name: ha-dashboards
     files:
       - config/dashboards/weather_dashboard.yaml
+      - config/dashboards/media_dashboard.yaml
   - name: ha-custom-sentences
     files:
       - house.yaml=config/custom-sentences/house.yaml

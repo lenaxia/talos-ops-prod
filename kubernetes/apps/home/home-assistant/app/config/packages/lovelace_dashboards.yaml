@@ -35,3 +35,10 @@ lovelace_dashboards:
         filename: dashboards/weather_dashboard.yaml
         show_in_sidebar: true
         require_admin: false
+      media-gitops:
+        mode: yaml
+        title: Media
+        icon: mdi:television-play
+        filename: dashboards/media_dashboard.yaml
+        show_in_sidebar: true
+        require_admin: false

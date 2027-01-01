@@ -1,0 +1,225 @@
+# =============================================================================
+# Media dashboard — GitOps-managed Lovelace YAML dashboard.
+#
+# Served via the `lovelace: dashboards:` entry in
+# packages/lovelace_dashboards.yaml (file mounted at
+# /config/dashboards/media_dashboard.yaml by the ha-dashboards ConfigMap).
+#
+# Wiring:
+#   - Sonos speakers (kitchen coordinator / living room / dining room /
+#     pool room / bedroom) — each card carries its own volume slider and
+#     source picker (Spotify Connect appears there when a session is up);
+#     the Sonos group editor lives in each card's more-info dialog.
+#   - Group presets (whole-house join / unjoin) are scripts in
+#     packages/sonos_groups.yaml, exposed as button cards.
+#   - Spotify: media_player.spotify is only "playing" while a Connect
+#     session is being driven from Spotify itself; day-to-day the Sonos
+#     group cards are the control surface.
+#   - TV: Plex client players + the SHIELD, each behind a conditional card —
+#     only whichever player is actually "playing" renders (one swappable
+#     card, since the household watches one thing at a time). Jellyfin has
+#     no integration in this instance yet; add it in the UI and a matching
+#     conditional card can slot into the same stack.
+# =============================================================================
+
+title: Media
+views:
+  - title: Media
+    path: media-gitops
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Now playing
+            heading_style: title
+          - type: markdown
+            content: >-
+              One card per player, each shown **only while it is actually
+              playing** — the household watches one thing at a time, so this
+              stack self-selects whichever device is live.
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.kitchen_kitchen
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.kitchen_kitchen
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.living_room_2_2
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.living_room_2_2
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.dining_room_dining_room
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.dining_room_dining_room
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.pool_room_pool_room
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.pool_room_pool_room
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.bedroom_bedroom
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.bedroom_bedroom
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.spotify
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.spotify
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.plex_plex_for_android_tv_firetv_stick_4k_max
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.plex_plex_for_android_tv_firetv_stick_4k_max
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.plex_plex_for_roku_roku_ultra
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.plex_plex_for_roku_roku_ultra
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.plex_bananie_plex_for_apple_tv_apple_tv
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.plex_bananie_plex_for_apple_tv_apple_tv
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.plex_plex_for_windows_hitagi
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.plex_plex_for_windows_hitagi
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.shield
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.shield
+      - type: grid
+        cards:
+          - type: heading
+            heading: Speakers & volumes
+            heading_style: title
+          - type: markdown
+            content: >-
+              Each card carries its own volume slider and source picker
+              (Spotify Connect appears in the source list while a session is
+              up). The **speaker group editor** lives in each card's
+              more-info dialog (⋮ → group speakers).
+          - type: media-control
+            entity: media_player.kitchen_kitchen
+            name: Kitchen (group coordinator)
+          - type: media-control
+            entity: media_player.living_room_2_2
+            name: Living Room
+          - type: media-control
+            entity: media_player.dining_room_dining_room
+            name: Dining Room
+          - type: media-control
+            entity: media_player.pool_room_pool_room
+            name: Pool Room
+          - type: media-control
+            entity: media_player.bedroom_bedroom
+            name: Bedroom
+      - type: grid
+        cards:
+          - type: heading
+            heading: Group presets
+            heading_style: title
+          - type: markdown
+            content: >-
+              Whole-house joins every speaker into the Kitchen coordinator
+              (the group the household already runs). Unjoin returns every
+              speaker to solo. Fine-tune per-room grouping in the more-info
+              dialogs above.
+          - type: button
+            name: Whole house — join all to Kitchen
+            icon: mdi:speaker-multiple
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              data:
+                entity_id: script.sonos_speakers_join_all
+          - type: button
+            name: Unjoin all speakers
+            icon: mdi:speaker-off
+            tap_action:
+              action: call-service
+              service: script.turn_on
+              data:
+                entity_id: script.sonos_speakers_unjoin_all
+      - type: grid
+        cards:
+          - type: heading
+            heading: TV — Plex & SHIELD
+            heading_style: title
+          - type: markdown
+            content: >-
+              Plex client players appear here only while streaming. The
+              SHIELD is the living-room Android TV. (Jellyfin has no
+              integration in this instance yet — add it in the UI and a
+              matching conditional card slots into the Now playing stack.)
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.plex_plex_for_android_tv_shield_android_tv
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.plex_plex_for_android_tv_shield_android_tv
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.plex_plex_for_ios_iphone
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.plex_plex_for_ios_iphone
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.plex_bananie_plex_for_ios_iphone
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.plex_bananie_plex_for_ios_iphone
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: media_player.plex_bananie_plex_for_roku_bananiieeroku
+                state: playing
+            card:
+              type: media-control
+              entity: media_player.plex_bananie_plex_for_roku_bananiieeroku
