@@ -132,3 +132,47 @@ async def test_mike_in_bed_does_nothing(hass, cover_calls, freezer):
 
     await fire_step(hass, freezer, 700)       # well past any 10-minute mark
     assert cover_calls == []
+
+
+# ---------------------------------------------------------------------------
+# Once-per-night guard (2027-01-01: observed a second close at 00:16 after a
+# mid-night reopen + pad flap restarted the contiguity clock)
+# ---------------------------------------------------------------------------
+
+async def test_closes_only_once_per_night_even_if_reopened(hass, cover_calls, freezer):
+    await arm_blinds(hass, freezer, local(21, 5))
+
+    hass.states.async_set(SERENA_MAT, "on")   # 21:05
+    await drain(hass)
+    await fire_step(hass, freezer, 600)       # 21:15 — close #1
+    assert len(cover_calls) == 1
+
+    # mid-night reopen + a pad flap restarts contiguity -> the for-trigger
+    # fires again 10 minutes later; the once-per-night guard must block it
+    hass.states.async_set(BLINDS, "open", BLINDS_POSITION)
+    await drain(hass)
+    hass.states.async_set(SERENA_MAT, "off")
+    await drain(hass)
+    hass.states.async_set(SERENA_MAT, "on")   # 21:17 — contiguity restarts
+    await drain(hass)
+    await fire_step(hass, freezer, 600)       # 21:27 — trigger fires again
+    assert len(cover_calls) == 1              # guard blocks close #2
+
+
+async def test_next_night_allows_close_again(hass, cover_calls, freezer):
+    await arm_blinds(hass, freezer, local(21, 5))
+
+    hass.states.async_set(SERENA_MAT, "on")   # 21:05
+    await drain(hass)
+    await fire_step(hass, freezer, 600)       # 21:15 — close #1
+    assert len(cover_calls) == 1
+
+    # next evening: blinds opened in the day, Serena goes to bed again
+    hass.states.async_set(BLINDS, "open", BLINDS_POSITION)
+    hass.states.async_set(SERENA_MAT, "off")
+    await drain(hass)
+    freezer.move_to(local(21, 30, day=6))     # Oct 6 21:30 — a fresh night
+    hass.states.async_set(SERENA_MAT, "on")
+    await drain(hass)
+    await fire_step(hass, freezer, 600)       # 21:40 — close #2 is allowed
+    assert len(cover_calls) == 2
