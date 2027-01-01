@@ -1,0 +1,37 @@
+# =============================================================================
+# Lovelace dashboards — GitOps-managed YAML dashboards
+# =============================================================================
+# Declares a YAML-mode dashboard that COEXISTS with the storage-mode UI
+# dashboards: the global lovelace mode stays `storage`, so the default
+# Overview strategy dashboard keeps working.
+#
+# SCHEMA (verified against HA 2026.9.4 components/lovelace CONFIG_SCHEMA —
+# PR #3004 rounds 1-2, finding lovelace-dashboards-payload-shape): the
+# `dashboards` key is a MAPPING keyed by url-slug, and _validate_url_slug
+# REQUIRES A HYPHEN in every slug except the literal `lovelace` (round 2).
+# Each entry carries mode: yaml + filename. The list form, or an
+# under-hyphened slug, fails CONFIG_SCHEMA at lovelace setup and takes
+# every dashboard down with it, including the storage-mode Overview.
+# test_lovelace_dashboards.py validates this shape on every CI run.
+#
+# Dashboard files are delivered by the `ha-dashboards` ConfigMap mounted at
+# /config/dashboards (see app/helm-release.yaml). The filename path in each
+# entry is relative to /config.
+#
+# Editing: change config/dashboards/<file>.yaml here, Flux ships the
+# ConfigMap, Reloader restarts HA, the dashboard updates. Dashboards are
+# read-only in the UI's edit mode (storage dashboards remain UI-editable).
+# =============================================================================
+
+lovelace_dashboards:
+
+  lovelace:
+    mode: storage
+    dashboards:
+      weather-gitops:
+        mode: yaml
+        title: Weather
+        icon: mdi:weather-partly-rainy
+        filename: dashboards/weather_dashboard.yaml
+        show_in_sidebar: true
+        require_admin: false

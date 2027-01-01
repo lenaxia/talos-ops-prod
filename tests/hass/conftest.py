@@ -109,8 +109,8 @@ def light_calls(hass: HomeAssistant):
     Likewise, brightness is DERIVED from brightness_pct in the mirror
     (round(255 * pct / 100), light/helper.py): production entities report
     brightness, not the call-side brightness_pct — without the derivation,
-    brightness-gated conditions (going_to_bed stage 2) run against a
-    representation production cannot produce (PR #3002 round 1)."""
+    brightness-gated conditions run against a representation production
+    cannot produce (PR #3002 round 1)."""
     recorded: dict[str, list[ServiceCall]] = {"on": [], "off": []}
     LIGHT_ATTR_KEYS = ("brightness", "brightness_pct", "rgb_color", "transition", "color_temp")
 

@@ -1,0 +1,119 @@
+# Weather dashboard — GitOps-managed Lovelace YAML dashboard.
+#
+# Served via the `lovelace: dashboards:` entry in packages/lovelace_dashboards.yaml
+# (file mounted at /config/dashboards/weather_dashboard.yaml by the
+# ha-dashboards ConfigMap). Sections view, three columns. The forecast card
+# needs the Met.no integration (weather.forecast_home); everything else is
+# the GW3000B weather station.
+#
+# NOTE: this file is HA Lovelace dashboard YAML (not a Home Assistant package).
+title: Weather
+views:
+  - title: Weather
+    path: weather-gitops
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: 5-day forecast (Met.no)
+            heading_style: title
+          - type: weather-forecast
+            entity: weather.forecast_home
+            forecast_type: daily
+            secondary_info_attribute: wind_speed
+      - type: grid
+        cards:
+          - type: heading
+            heading: Outdoor now — weather station (GW3000B)
+            heading_style: title
+          - type: gauge
+            entity: sensor.gw3000b_outdoor_temperature
+            name: Outdoor temp
+            min: -10
+            max: 100
+            needle: true
+            severity:
+              green: 45
+              yellow: 30
+              red: 0
+          - type: gauge
+            entity: sensor.gw3000b_humidity
+            name: Outdoor humidity
+            min: 0
+            max: 100
+            needle: true
+          - type: entities
+            title: Wind & feels-like
+            entities:
+              - entity: sensor.gw3000b_wind_speed
+                name: Wind speed
+              - entity: sensor.gw3000b_wind_gust
+                name: Wind gust
+              - entity: sensor.gw3000b_max_daily_wind_gust
+                name: Max gust today
+              - entity: sensor.gw3000b_wind_direction_10m_avg
+                name: Wind direction (10m avg)
+              - entity: sensor.gw3000b_feels_like_temperature
+                name: Feels like
+              - entity: sensor.gw3000b_windchill
+                name: Windchill
+              - entity: sensor.gw3000b_dewpoint
+                name: Dewpoint
+              - entity: sensor.gw3000b_relative_pressure
+                name: Pressure (relative)
+              - entity: sensor.gw3000b_uv_index
+                name: UV index
+              - entity: sensor.gw3000b_solar_radiation
+                name: Solar radiation
+      - type: grid
+        cards:
+          - type: heading
+            heading: Rain — piezo
+            heading_style: title
+          - type: entities
+            entities:
+              - entity: sensor.gw3000b_rain_rate_piezo
+                name: Rain rate
+              - entity: sensor.gw3000b_hourly_rain_piezo
+                name: Hourly
+              - entity: sensor.gw3000b_24h_rain_piezo
+                name: 24 hours
+              - entity: sensor.gw3000b_daily_rain_piezo
+                name: Today
+              - entity: sensor.gw3000b_event_rain_piezo
+                name: Current event
+              - entity: sensor.gw3000b_weekly_rain_piezo
+                name: This week
+              - entity: sensor.gw3000b_monthly_rain_piezo
+                name: This month
+              - entity: sensor.gw3000b_yearly_rain_piezo
+                name: This year
+      - type: grid
+        cards:
+          - type: heading
+            heading: Indoor
+            heading_style: title
+          - type: entities
+            title: Weather station (indoor unit)
+            entities:
+              - entity: sensor.gw3000b_indoor_temperature
+                name: Indoor temperature
+              - entity: sensor.gw3000b_indoor_humidity
+                name: Indoor humidity
+              - entity: sensor.gw3000b_indoor_dewpoint
+                name: Indoor dewpoint
+          - type: entities
+            title: Rooms
+            entities:
+              - entity: sensor.living_room_firefly_livingroom_living_room_sensor_temperature
+                name: Living room temperature
+              - entity: sensor.living_room_firefly_livingroom_living_room_sensor_humidity
+                name: Living room humidity
+              - entity: sensor.kitchen_firefly_livingroom_livingroom_sensor_temperature
+                name: Kitchen temperature
+              - entity: sensor.kitchen_firefly_livingroom_livingroom_sensor_humidity
+                name: Kitchen humidity
+              - entity: sensor.water_valve_actuator_air_temperature
+                name: Water valve actuator
