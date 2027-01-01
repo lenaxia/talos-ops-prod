@@ -1415,7 +1415,8 @@ two places. Know which side you are editing before you touch it:
 | Voice sentence samples | `…/app/config/custom-sentences/house.yaml` → `/config/custom_sentences/en` | git / Flux only |
 | LDAP auth script, `openai/` overrides | ConfigMaps in the same kustomization | git / Flux only |
 | `configuration.yaml` (the **live** one: `recorder.db_url`, `http:`, `default_config`, `automation: !include automations.yaml`) | `/config/configuration.yaml` on the Longhorn PVC | hand-edited; **not** Git-mounted — see rule 5 |
-| Automations **created in the UI** (none as of 2026-12-20 — see rule 1), entity/device/area registries, UI-created scenes and scripts, dashboards, HACS-installed `custom_components`, `secrets.yaml`, Z-Wave inclusion data | `/config` on the Longhorn PVC | HA UI only |
+| **Lovelace dashboards declared in git** (Weather, id `weather-gitops`) | `…/app/config/dashboards/*.yaml` → ConfigMap `ha-dashboards` → `/config/dashboards`, declared in `packages/lovelace_dashboards.yaml` (HA 2026-12-31) | **git / Flux only** |
+| Other dashboards, entity/device/area registries, UI-created scenes and scripts, HACS-installed `custom_components`, `secrets.yaml`, Z-Wave inclusion data | `/config` on the Longhorn PVC | HA UI only |
 
 Rules:
 
@@ -1443,8 +1444,8 @@ Rules:
    and the voice stack depend on — is the only copy, so kopia is the recovery
    path, not git.
 5. **`app/config/configuration.yaml` in git is dead weight — nothing mounts
-   it.** The HelmRelease mounts only `ha-packages`, `ha-custom-sentences` and
-   `ldap-auth-py` plus the PVC, so the *live* `configuration.yaml` is the copy
+   it.** The HelmRelease mounts `ha-packages`, `ha-custom-sentences`,
+   `ldap-auth-py`, `ha-dashboards` plus the PVC, so the *live* `configuration.yaml` is the copy
    on the PVC and git's copy has never been read by Home Assistant. Edit the
    live one in place (`kubectl -n home exec home-assistant-0 -c main -- …`,
    keep a `.bak` sibling, expect a restart) or move the setting into a
