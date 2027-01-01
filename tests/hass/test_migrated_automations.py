@@ -40,7 +40,7 @@ MIGRATED = {
     "1783726000001": ("rf_remote_wled", "dbeecb9e2fa2"),
     "1726631234652": ("garage_watchdog", "15540d59dca2"),
     "1762235354881": ("exterior_lights", "4443480651e1"),
-    "1783706489856": ("voice_intents", "9696a6677e25"),
+    "1783706489856": ("voice_intents", "96025256d601")  # 2027-01-01: device_id updated after the HA device-registry split (was 9696a6677e25),
 }
 
 FRONT_DOOR = "binary_sensor.front_door_intrusion"
@@ -52,7 +52,7 @@ EXTERIOR_SWITCHES = {
     "switch.s2_on_off_switch",
     "switch.exterior_lights_2",
 }
-SATELLITE = "03eff58ab24c18db7ddb45320e7770a7"
+SATELLITE = "3f4efb344dc8da57babde1fb3627754b"  # live esphome device id (registry split the unified device, 2026.9.x)
 SONOS = "media_player.dining_room_dining_room"
 
 STUBBED_SERVICES = (
