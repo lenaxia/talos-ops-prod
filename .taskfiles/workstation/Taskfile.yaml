@@ -159,8 +159,13 @@ tasks:
           for attempt in 1 2 3; do
               if minijinja_install; then
                   break
+              else
+                  # Capture in an else branch: reading '$?' after a failed
+                  # 'if' with no else yields the if-statement's own status
+                  # (0), which made total failure exit 0 — a silent green
+                  # gate. Regression-tested in tests/test_e2e_retry_loops.py.
+                  rc=$?
               fi
-              rc=$?
               if [ "$attempt" -eq 3 ]; then
                   echo "minijinja install failed after 3 attempts (exit ${rc})" >&2
                   exit "$rc"

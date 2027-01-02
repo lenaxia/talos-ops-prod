@@ -100,8 +100,13 @@ jobs:
             '; then
               rc=0
               break
+            else
+              # Capture in an else branch: reading '$?' after a failed 'if'
+              # with no else yields the if-statement's own status (0), which
+              # made total failure exit 0 — a silent green gate.
+              # Regression-tested in tests/test_e2e_retry_loops.py.
+              rc=$?
             fi
-            rc=$?
             echo "arch deps attempt ${attempt}/3 failed (exit ${rc}); retrying in $((attempt * 10))s" >&2
             sleep $((attempt * 10))
           done
