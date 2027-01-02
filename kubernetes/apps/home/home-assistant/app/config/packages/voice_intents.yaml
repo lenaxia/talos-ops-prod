@@ -36,41 +36,70 @@ voice_intents:
         text: "Here's the briefing, playing in the kitchen."
 
   # Satellite -> room-speaker routing, migrated from the UI store
-  # (/config/automations.yaml) on 2026-12-20. HA fires esphome.tts_uri with the
-  # TTS URI and the satellite's device_id; this maps that device_id to the Sonos
-  # in the same room and plays it with announce: true (duck + resume). One
-  # automation per satellite — add an entry here and a matching device block,
-  # see ../VOICE-SATELLITE.md. The URL must end in .mp3 (Sonos announce rejects
-  # FLAC silently), which is why the ESPHome base advertises mp3 first.
-  # CUTOVER (one-time): delete "ReSpeaker Kitchen -> Sonos TTS" in
-  # Settings -> Automations once this package lands.
+  # (/config/automations.yaml) on 2026-12-20, rebuilt 2027-01-01 as ONE
+  # automation with a device_id -> Sonos MAP instead of one per-satellite
+  # automation. HA fires esphome.tts_uri with the TTS URI (mp3) and the
+  # satellite's device_id; the map resolves the room speaker.
   #
-  # GOTCHA (2027-01-01, silent multi-week outage): HA's device registry split
-  # the ReSpeaker's unified device into per-integration devices when 2026.9.4
-  # deployed — the trigger filtered on the DEAD pre-split device_id
-  # (03eff58ab24c18db7ddb45320e7770a7) and never fired; the Sonos went quiet
-  # with zero errors pointing at this automation (only a generic event-trigger
-  # warning about the split). The live esphome device id for ReSpeaker Kitchen
-  # is 3f4efb344dc8da57babde1fb3627754b (from Settings -> Devices; re-check it
-  # after any device-registry migration). test_sonos_tts_routing.py pins it.
+  # ONBOARDING A SATELLITE: add one `device_id: media_player.room_speaker`
+  # line to the map (the device id comes from Settings -> Devices on the
+  # satellite's esphome/wyoming entry).
+  #
+  # SELF-DIAGNOSIS: an UNKNOWN device_id (e.g. after HA's device-registry
+  # split, which silently killed the per-satellite version for weeks) or a
+  # non-.mp3 URI (Sonos announce rejects FLAC and other codecs — see the
+  # ESPHome base's announcement_pipeline comment) raises a
+  # persistent_notification instead of failing silently.
+  #
+  # GOTCHA (2027-01-01, the outage that motivated the map): the previous
+  # per-satellite trigger filtered on a device_id that HA's device registry
+  # split into per-integration devices — the event never matched and the
+  # Sonos went quiet for weeks with no automation error.
+  # test_sonos_tts_routing.py pins the map + the firmware contract.
   automation:
-    - id: '1783706489856'
-      alias: ReSpeaker Kitchen -> Sonos TTS
-      description: Play assistant TTS responses on Sonos with ducking (announce API)
+    - id: voice_satellite_tts_to_sonos_map
+      alias: "VOICE: Satellite TTS → room Sonos (device map)"
+      description: >-
+        Relay every voice satellite's TTS response to its room's Sonos via
+        the device_id map. Unknown devices and non-mp3 URIs notify instead
+        of failing silently.
       triggers:
       - event_type: esphome.tts_uri
-        event_data:
-          device_id: 3f4efb344dc8da57babde1fb3627754b
         trigger: event
       conditions: []
       actions:
-      - action: media_player.play_media
-        data:
-          announce: true
-          media:
-            media_content_id: '{{ trigger.event.data.uri }}'
-            media_content_type: music
-            metadata: {}
-        target:
-          entity_id: media_player.dining_room_dining_room
+      - variables:
+          # device_id (Settings -> Devices on the satellite) -> room Sonos.
+          # Keys are the esphome/wyoming DEVICE ids, stable until a registry
+          # migration — the notification below catches those.
+          device_sonos_map:
+            3f4efb344dc8da57babde1fb3627754b: media_player.dining_room_dining_room
+          target: "{{ device_sonos_map.get(trigger.event.data.device_id) }}"
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ target is not none }}"
+              - condition: template
+                value_template: "{{ trigger.event.data.uri is match('.*\\.mp3$') }}"
+            sequence:
+              - action: media_player.play_media
+                data:
+                  announce: true
+                  media:
+                    media_content_id: '{{ trigger.event.data.uri }}'
+                    media_content_type: music
+                    metadata: {}
+                target:
+                  entity_id: "{{ target }}"
+        default:
+          - action: persistent_notification.create
+            data:
+              # stable per-device id: repeat events UPDATE the notification
+              # instead of spamming one per voice command (review round 1)
+              notification_id: "voice-tts-route-{{ trigger.event.data.device_id }}"
+              title: "Voice satellite TTS route problem"
+              message: >-
+                esphome.tts_uri from device_id {{ trigger.event.data.device_id }}:
+                {{ 'no Sonos route in packages/voice_intents.yaml (device-registry change? add the new device id to device_sonos_map)' if target is none
+                   else 'URI does not end in .mp3 — Sonos announce rejects other codecs; check the ESPHome announcement_pipeline format' }}
       mode: single

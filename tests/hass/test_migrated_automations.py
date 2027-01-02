@@ -40,7 +40,10 @@ MIGRATED = {
     "1783726000001": ("rf_remote_wled", "dbeecb9e2fa2"),
     "1726631234652": ("garage_watchdog", "15540d59dca2"),
     "1762235354881": ("exterior_lights", "4443480651e1"),
-    "1783706489856": ("voice_intents", "96025256d601")  # 2027-01-01: device_id updated after the HA device-registry split (was 9696a6677e25),
+    # 1783706489856 (ReSpeaker Kitchen -> Sonos TTS) evolved past its migrated
+    # form on 2027-01-01 — rebuilt as the device_id -> Sonos MAP automation
+    # (id voice_satellite_tts_to_sonos_map) after the device-registry split
+    # outage; pinned by test_sonos_tts_routing.py instead of a digest.
 }
 
 FRONT_DOOR = "binary_sensor.front_door_intrusion"
@@ -307,35 +310,3 @@ async def test_laundry_light_hold_resets_on_new_motion(hass, service_calls, free
     assert targets(off_calls[0]) == {LAUNDRY_LIGHT}
 
 
-# ---------------------------------------------------------------------------
-# voice_intents — satellite device_id selects the room's speaker
-# ---------------------------------------------------------------------------
-
-async def test_voice_tts_routes_by_satellite_device_id(hass, service_calls):
-    await seed(hass, {SONOS: "playing"})
-    await load_package(hass, "voice_intents")
-
-    hass.bus.async_fire(
-        "esphome.tts_uri",
-        {"device_id": SATELLITE, "uri": "http://hass.local:8123/api/tts/1.mp3"},
-    )
-    await hass.async_block_till_done()
-
-    calls = service_calls["media_player.play_media"]
-    assert len(calls) == 1
-    call = calls[0]
-    assert targets(call) == {SONOS}
-    assert call.data["announce"] is True
-    uri = call.data["media"]["media_content_id"]
-    # Sonos announce rejects FLAC silently, which is why the ESPHome base
-    # advertises mp3 first (VOICE-SATELLITE.md).
-    assert uri.endswith(".mp3")
-    assert uri == "http://hass.local:8123/api/tts/1.mp3"
-
-    # Another satellite must not drive this room's speaker.
-    hass.bus.async_fire(
-        "esphome.tts_uri",
-        {"device_id": "deadbeefdeadbeefdeadbeefdeadbeef", "uri": "http://x/2.mp3"},
-    )
-    await hass.async_block_till_done()
-    assert len(service_calls["media_player.play_media"]) == 1

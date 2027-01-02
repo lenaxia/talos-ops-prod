@@ -1,30 +1,34 @@
 # =============================================================================
-# Contract tests for the voice-satellite TTS -> Sonos routing chain.
+# Contract + behavioral tests for the voice-satellite TTS -> Sonos routing
+# (the map-based automation in voice_intents.yaml).
 #
 # The chain (see ../VOICE-SATELLITE.md and PR #1987):
 #   ESPHome firmware fires `esphome.tts_uri` {uri: ...} when the pipeline
-#   produces TTS  ->  the voice_intents automation maps the event's
-#   device_id to the room's Sonos and plays it with announce: true.
+#   produces TTS  ->  ONE map-based automation resolves the satellite's
+#   device_id to its room's Sonos via a device_id -> media_player MAP and
+#   plays it with announce: true (ducking).
 #
-# The 2027-01-01 outage this suite guards against: HA's device registry
-# split the ReSpeaker's unified device into per-integration devices when
-# 2026.9.4 deployed. The automation filtered on the DEAD pre-split
-# device_id and never fired again — the Dining Room Sonos went silent for
-# weeks with no automation error (only a generic event-trigger warning
-# about the device split).
+# The 2027-01-01 outage this suite guards against (two layers):
+#   1. HA's device registry split the ReSpeaker's unified device into
+#      per-integration devices when 2026.9.4 deployed — the old
+#      per-satellite automation filtered on the DEAD pre-split device_id
+#      and never fired again; the Dining Room Sonos went silent for weeks.
+#      The map contains the LIVE device id; the dead id is asserted never
+#      to return.
+#   2. Silent failures: unknown device ids and non-MP3 URIs (Sonos announce
+#      rejects other codecs) now raise persistent notifications instead of
+#      doing nothing.
 # =============================================================================
 import yaml
 from pathlib import Path
 
-from .conftest import PACKAGES_DIR
+import pytest
 
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-class _EsphomeLoader(yaml.SafeLoader):
-    """SafeLoader that tolerates ESPHome tags (!secret etc.) by keeping the
-    raw scalar — the base config uses secrets the test only needs structurally."""
-
-
-_EsphomeLoader.add_multi_constructor("!", lambda loader, suffix, node: loader.construct_scalar(node))
+from .conftest import PACKAGES_DIR, drain, local
 
 ESPHOME_BASE = (
     Path(__file__).parents[2]
@@ -39,42 +43,142 @@ REPEAKER_KITCHEN_ESPHOME_DEVICE_ID = "3f4efb344dc8da57babde1fb3627754b"
 # The dead pre-split device id — assert it never comes back.
 DEAD_DEVICE_ID = "03eff58ab24c18db7ddb45320e7770a7"
 
+SONOS = "media_player.dining_room_dining_room"
+TEST_URI = "http://hass.local:8123/api/tts_producer/1.mp3"
 
-def _voice_intents_automation():
+
+def _voice_intents():
     raw = yaml.safe_load((PACKAGES_DIR / "voice_intents.yaml").read_text(encoding="utf-8"))
-    pkg = raw["voice_intents"]
-    for automation in pkg["automation"]:
-        if automation["id"] == "1783706489856":
-            return automation
-    raise AssertionError("ReSpeaker Kitchen -> Sonos TTS automation missing from voice_intents")
+    return raw["voice_intents"]
 
 
 def _esphome_base():
-    return yaml.load(ESPHOME_BASE.read_text(encoding="utf-8"), Loader=_EsphomeLoader)
+    # the ESPHome base uses !secret tags — parse with a loader that
+    # tolerates unknown tags (the secret name is kept as a plain string)
+    class _TagTolerantLoader(yaml.SafeLoader):
+        pass
+
+    def _unknown(loader, suffix, node):
+        if isinstance(node, yaml.ScalarNode):
+            return loader.construct_scalar(node)
+        if isinstance(node, yaml.SequenceNode):
+            return loader.construct_sequence(node, deep=True)
+        return loader.construct_mapping(node, deep=True)
+
+    _TagTolerantLoader.add_multi_constructor("!", _unknown)
+    return yaml.load(ESPHOME_BASE.read_text(encoding="utf-8"), Loader=_TagTolerantLoader)
 
 
-def test_trigger_filters_on_the_live_esphome_device_id():
-    """The trigger's device_id must be the LIVE esphome device id — and must
-    never regress to the dead pre-split id the outage shipped with."""
-    automation = _voice_intents_automation()
-    trigger = automation["triggers"][0]
+# ---------------------------------------------------------------------------
+# Static contract: the map and its contents
+# ---------------------------------------------------------------------------
+
+def test_routing_automation_exists_with_map():
+    pkg = _voice_intents()
+    assert pkg["automation"], "voice_intents must carry the routing automation"
+    automation = pkg["automation"][0]
+    assert automation["id"] == "voice_satellite_tts_to_sonos_map"
+    variables = automation["actions"][0]["variables"]
+    device_map = variables["device_sonos_map"]
+    assert isinstance(device_map, dict) and device_map, "device map must be a non-empty mapping"
+    assert device_map[REPEAKER_KITCHEN_ESPHOME_DEVICE_ID] == SONOS
+    all_values = str(device_map) + str(automation["triggers"])
+    assert DEAD_DEVICE_ID not in all_values, "the dead pre-split device_id is back"
+
+
+def test_trigger_is_the_unfiltered_tts_uri_event():
+    """The trigger must NOT filter on device_id — the map resolves routing,
+    and an unfiltered trigger means an unknown device raises the
+    self-diagnosis notification instead of silently doing nothing."""
+    pkg = _voice_intents()
+    trigger = pkg["automation"][0]["triggers"][0]
     assert trigger["trigger"] == "event"
     assert trigger["event_type"] == "esphome.tts_uri"
-    assert trigger["event_data"]["device_id"] == REPEAKER_KITCHEN_ESPHOME_DEVICE_ID
-    blob = str(trigger)
-    assert DEAD_DEVICE_ID not in blob, "the dead pre-split device_id is back in the trigger"
+    assert "event_data" not in trigger or "device_id" not in (trigger.get("event_data") or {})
 
 
-def test_response_plays_on_the_room_sonos_with_announce():
-    automation = _voice_intents_automation()
-    action = automation["actions"][0]
-    assert action["action"] == "media_player.play_media"
-    assert action["target"]["entity_id"] == "media_player.dining_room_dining_room"
-    assert action["data"]["announce"] is True
-    media = action["data"]["media"]
-    assert media["media_content_id"] == "{{ trigger.event.data.uri }}"
-    assert media["media_content_type"] == "music"
+# ---------------------------------------------------------------------------
+# Behavioral: routing, self-diagnosis
+# ---------------------------------------------------------------------------
 
+@pytest.fixture
+async def routing(hass: HomeAssistant):
+    """Stub media_player.play_media + persistent_notification.create, arm
+    the routing automation, return the recorded calls + notifications."""
+    recorded = {"play_media": [], "notify": []}
+
+    async def play_media(call: ServiceCall) -> None:
+        recorded["play_media"].append(call)
+
+    async def notify(call: ServiceCall) -> None:
+        recorded["notify"].append(call)
+
+    hass.services.async_register("media_player", "play_media", play_media)
+    hass.services.async_register("persistent_notification", "create", notify)
+
+    raw = yaml.safe_load((PACKAGES_DIR / "voice_intents.yaml").read_text(encoding="utf-8"))
+    pkg = raw["voice_intents"]
+    assert await async_setup_component(hass, "automation", {"automation": pkg["automation"]})
+    await hass.async_block_till_done()
+    return recorded
+
+
+async def _fire_tts_uri(hass: HomeAssistant, device_id: str, uri: str) -> None:
+    hass.bus.async_fire("esphome.tts_uri", {"device_id": device_id, "uri": uri})
+    await drain(hass)
+
+
+async def test_known_device_routes_to_its_room_sonos(hass, routing, freezer):
+    freezer.move_to(local(21, 30))
+    async_fire_time_changed(hass)
+    await drain(hass)
+
+    await _fire_tts_uri(hass, REPEAKER_KITCHEN_ESPHOME_DEVICE_ID, TEST_URI)
+    assert len(routing["play_media"]) == 1
+    call = routing["play_media"][0]
+    assert call.data["announce"] is True
+    assert call.data["media"]["media_content_id"] == TEST_URI
+    assert call.data["media"]["media_content_type"] == "music"
+    assert routing["notify"] == []
+
+
+async def test_unknown_device_raises_self_diagnosis_notification(hass, routing, freezer):
+    """The outage class: a device-registry change re-keys the device_id and
+    the old automation silently died. The map-based version must make that
+    visible immediately instead of doing nothing."""
+    freezer.move_to(local(21, 30))
+    async_fire_time_changed(hass)
+    await drain(hass)
+
+    await _fire_tts_uri(hass, "deadbeefdeadbeefdeadbeefdeadbeef", TEST_URI)
+    await _fire_tts_uri(hass, "deadbeefdeadbeefdeadbeefdeadbeef", TEST_URI)
+    assert routing["play_media"] == []
+    assert len(routing["notify"]) == 2
+    assert "no Sonos route" in routing["notify"][0].data["message"]
+    assert "deadbeef" in routing["notify"][0].data["message"]
+    # stable per-device notification_id: repeat events update in place
+    # instead of spamming one notification per voice command
+    ids = [c.data.get("notification_id") for c in routing["notify"]]
+    assert len(set(ids)) == 1
+    assert ids[0] == "voice-tts-route-deadbeefdeadbeefdeadbeefdeadbeef"
+
+
+async def test_non_mp3_uri_raises_codec_notification(hass, routing, freezer):
+    """Sonos announce silently rejects FLAC/other codecs — a URI that is
+    not MP3 must surface as a notification, not a silent no-op."""
+    freezer.move_to(local(21, 30))
+    async_fire_time_changed(hass)
+    await drain(hass)
+
+    await _fire_tts_uri(hass, REPEAKER_KITCHEN_ESPHOME_DEVICE_ID, "http://hass.local:8123/api/tts_producer/1.flac")
+    assert routing["play_media"] == []
+    assert len(routing["notify"]) == 1
+    assert ".mp3" in routing["notify"][0].data["message"]
+
+
+# ---------------------------------------------------------------------------
+# Firmware contract: the ESPHome base half of the chain
+# ---------------------------------------------------------------------------
 
 def test_esphome_base_fires_the_tts_uri_event():
     """Firmware <-> automation contract: the base must fire esphome.tts_uri
