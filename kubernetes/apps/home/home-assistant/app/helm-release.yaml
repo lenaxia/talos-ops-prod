@@ -77,7 +77,18 @@ spec:
           main:
             image:
               repository: ghcr.io/lenaxia/home-assistant
-              tag: 2026.9.4
+              # BLOCKED ON THE IMAGE BUILD: no lenaxia/home-assistant build
+              # exists past 2026.9.4 (ghcr tags checked 2027-01-01; `rolling`
+              # is the same 2026.9.4 manifest). Build/push the 2026.12.4
+              # image from the HA 2026.12.x source + this repo's overlay
+              # (ldap3/rpds-py + AI extras layers), THEN bump this tag.
+              # Upgrade rationale: 2026.12.2 fixes critical orjson CVEs
+              # (Trail of Bits); 2026.12 also adds ESPHome voice-satellite
+              # timer-list entities, HA AI-tools "Home Assistant" set, MCP
+              # server in core, and the 2026.11 sun-trigger/lovelace changes.
+              # Prereqs verified: zwave-js UI 11.27.0 >= 11.11.0 OK.
+              # Breaking changes reviewed: see SEMANTICS.md + PR notes.
+              tag: 2026.12.4
             envFrom:
               - secretRef:
                   name: home-assistant-secret

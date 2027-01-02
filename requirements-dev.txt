@@ -13,3 +13,9 @@
 pytest-homeassistant-custom-component==0.13.373
 homeassistant==2026.10.2
 PyYAML==6.0.3
+
+# NOTE (2027-01-01, HA 2026.12.4 upgrade prep): the pins above stay on
+# HA 2026.10.2 / phacc 0.13.373 because no phacc release pinning HA
+# 2026.12.x is published to this index yet (checked 2027-01-01). When a
+# phacc release pinning 2026.12.x lands, bump BOTH pins together and
+# re-run the full suite before trusting it (SEMANTICS.md audit contract).
