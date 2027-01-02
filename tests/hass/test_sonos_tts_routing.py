@@ -28,7 +28,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from .conftest import PACKAGES_DIR, drain
+from .conftest import PACKAGES_DIR, drain, local
 
 ESPHOME_BASE = (
     Path(__file__).parents[2]
@@ -129,7 +129,7 @@ async def _fire_tts_uri(hass: HomeAssistant, device_id: str, uri: str) -> None:
 
 
 async def test_known_device_routes_to_its_room_sonos(hass, routing, freezer):
-    freezer.move_to(__import__("datetime").datetime(2026, 10, 5, 21, 30))
+    freezer.move_to(local(21, 30))
     async_fire_time_changed(hass)
     await drain(hass)
 
@@ -146,21 +146,27 @@ async def test_unknown_device_raises_self_diagnosis_notification(hass, routing, 
     """The outage class: a device-registry change re-keys the device_id and
     the old automation silently died. The map-based version must make that
     visible immediately instead of doing nothing."""
-    freezer.move_to(__import__("datetime").datetime(2026, 10, 5, 21, 30))
+    freezer.move_to(local(21, 30))
     async_fire_time_changed(hass)
     await drain(hass)
 
     await _fire_tts_uri(hass, "deadbeefdeadbeefdeadbeefdeadbeef", TEST_URI)
+    await _fire_tts_uri(hass, "deadbeefdeadbeefdeadbeefdeadbeef", TEST_URI)
     assert routing["play_media"] == []
-    assert len(routing["notify"]) == 1
+    assert len(routing["notify"]) == 2
     assert "no Sonos route" in routing["notify"][0].data["message"]
     assert "deadbeef" in routing["notify"][0].data["message"]
+    # stable per-device notification_id: repeat events update in place
+    # instead of spamming one notification per voice command
+    ids = [c.data.get("notification_id") for c in routing["notify"]]
+    assert len(set(ids)) == 1
+    assert ids[0] == "voice-tts-route-deadbeefdeadbeefdeadbeefdeadbeef"
 
 
 async def test_non_mp3_uri_raises_codec_notification(hass, routing, freezer):
     """Sonos announce silently rejects FLAC/other codecs — a URI that is
     not MP3 must surface as a notification, not a silent no-op."""
-    freezer.move_to(__import__("datetime").datetime(2026, 10, 5, 21, 30))
+    freezer.move_to(local(21, 30))
     async_fire_time_changed(hass)
     await drain(hass)
 

@@ -94,6 +94,9 @@ voice_intents:
         default:
           - action: persistent_notification.create
             data:
+              # stable per-device id: repeat events UPDATE the notification
+              # instead of spamming one per voice command (review round 1)
+              notification_id: "voice-tts-route-{{ trigger.event.data.device_id }}"
               title: "Voice satellite TTS route problem"
               message: >-
                 esphome.tts_uri from device_id {{ trigger.event.data.device_id }}:
