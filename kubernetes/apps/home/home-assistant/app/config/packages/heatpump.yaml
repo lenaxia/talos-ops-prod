@@ -660,6 +660,9 @@ heatpump:
             datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
         - service: persistent_notification.create
           data:
+            # stable id: repeat E-STOP events UPDATE the notification
+            # instead of spamming one per fault event (review round 0)
+            notification_id: "heatpump-estop"
             title: "HP E-STOP ACTIVATED"
             message: "All HP relays forced off. Clear input_boolean.hp_estop to resume."
 
@@ -789,6 +792,9 @@ heatpump:
               state: "on"
             - service: persistent_notification.create
               data:
+                # stable id: repeat unmet-demand events UPDATE the notification
+                # instead of spamming one per fault event (review round 0)
+                notification_id: "heatpump-heat-demand-unmet"
                 title: "HP Heat Demand Unmet"
                 message: >-
                   Heat demand ON but no source available.
