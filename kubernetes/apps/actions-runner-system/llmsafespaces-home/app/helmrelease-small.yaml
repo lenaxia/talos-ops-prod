@@ -1,0 +1,145 @@
+---
+# Small set: changes, envtest, tla, flake legs (2-4 CPU, 6Gi). At most 4, any worker 00-04.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: llmsafespaces-home-small
+  namespace: arc-runners
+spec:
+  # Suspended until the owner adds the App 6490148 secret
+  # (llmsafespaces-home-github-app, ./secret.sops.yaml) and the pre-unsuspend
+  # gate in the PR passes. vars.CI_RUNNER on LLMSafeSpaces stays unset, so no
+  # job targets this label until the owner flips it after the load proof.
+  suspend: true
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: gha-runner-scale-set
+    namespace: arc-runners
+  values:
+    githubConfigUrl: https://github.com/lenaxia/LLMSafeSpaces
+    githubConfigSecret: llmsafespaces-home-github-app
+    # The runs-on label: llmsafespaces-home-small (format('{0}-small', vars.CI_RUNNER)).
+    runnerScaleSetName: llmsafespaces-home-small
+    minRunners: 0
+    maxRunners: 4
+    # containerMode omitted: no dind, no kubernetes mode, so the chart
+    # creates only the no-permission runner ServiceAccount (token not
+    # mounted below) and no runner Role.
+    controllerServiceAccount:
+      name: actions-runner-controller
+      namespace: actions-runner-system
+    # The listener runs in actions-runner-system (PSA restricted, enforced).
+    listenerTemplate:
+      spec:
+        nodeSelector:
+          node-role.kubernetes.io/worker: "true"
+        securityContext:
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+        containers:
+          - name: listener
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+            resources:
+              requests:
+                cpu: 50m
+                memory: 64Mi
+              limits:
+                cpu: 500m
+                memory: 256Mi
+    template:
+      metadata:
+        labels:
+          # Both sets; the anti-affinity below allows one CI pod per node.
+          ci.home.arpa/runner: "true"
+      spec:
+        automountServiceAccountToken: false
+        enableServiceLinks: false
+        hostNetwork: false
+        hostPID: false
+        hostIPC: false
+        priorityClassName: ci-runner-low
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    # Any worker (never a control plane: etcd).
+                    - key: node-role.kubernetes.io/worker
+                      operator: In
+                      values:
+                        - "true"
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              - topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    ci.home.arpa/runner: "true"
+        topologySpreadConstraints:
+          - maxSkew: 1
+            topologyKey: kubernetes.io/hostname
+            whenUnsatisfiable: DoNotSchedule
+            labelSelector:
+              matchLabels:
+                ci.home.arpa/runner: "true"
+        securityContext:
+          runAsNonRoot: true
+          # The image's USER is the name "runner"; restricted PSA needs a
+          # numeric uid to verify runAsNonRoot.
+          runAsUser: 1001
+          runAsGroup: 1001
+          fsGroup: 1001
+          seccompProfile:
+            type: RuntimeDefault
+        containers:
+          - name: runner
+            # TODO(owner): pin the -home variant digest once LLMSafeSpaces'
+            # ci-runner-image.yml publishes it
+            # (ghcr.io/lenaxia/llmsafespaces-ci-runner:<runner>-home-<sha12>; the
+            # run summary prints the digest). Placeholder until then: the
+            # release is suspended, so nothing pulls it.
+            image: ghcr.io/lenaxia/llmsafespaces-ci-runner@sha256:0000000000000000000000000000000000000000000000000000000000000000
+            command:
+              - /home/runner/run.sh
+            env:
+              - name: RUNNER_TOOL_CACHE
+                value: /opt/hostedtoolcache
+              - name: AGENT_TOOLSDIRECTORY
+                value: /opt/hostedtoolcache
+              - name: GOPROXY
+                value: "http://athens.ci-cache.svc.cluster.local:3000|https://proxy.golang.org"
+            securityContext:
+              # no_new_privs: sudo cannot work, by design.
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+              readOnlyRootFilesystem: false
+            resources:
+              # Memory request = limit: CI memory is never overcommitted.
+              # Explicit CPU limit (Kyverno injects 4 CPU otherwise).
+              requests:
+                cpu: 2
+                memory: 6Gi
+                ephemeral-storage: 15Gi
+              limits:
+                cpu: "4"
+                memory: 6Gi
+                ephemeral-storage: 25Gi
+            volumeMounts:
+              - name: work
+                mountPath: /home/runner/_work
+              - name: tmp
+                mountPath: /tmp
+        volumes:
+          - name: work
+            emptyDir:
+              sizeLimit: 15Gi
+          - name: tmp
+            emptyDir:
+              sizeLimit: 5Gi

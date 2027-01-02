@@ -1,0 +1,12 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./priorityclass.yaml
+  - ./ciliumnetworkpolicy.yaml
+  - ./ocirepository.yaml
+  - ./helmrelease.yaml
+  - ./helmrelease-small.yaml
+  # Owner follow-up (PR body, "App key"): add ./secret.sops.yaml here in
+  # the same commit that adds the SOPS-encrypted App 6490148 secret
+  # `llmsafespaces-home-github-app`. Both HelmReleases stay suspended until then.

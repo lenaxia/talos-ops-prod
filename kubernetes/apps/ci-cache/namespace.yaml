@@ -1,0 +1,14 @@
+---
+# Caches for the arc-runners CI pods (LLMSafeSpaces home runners). The only
+# namespace those pods may reach besides cluster DNS
+# (actions-runner-system/llmsafespaces-home/app/ciliumnetworkpolicy.yaml).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ci-cache
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled

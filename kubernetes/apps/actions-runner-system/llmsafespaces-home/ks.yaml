@@ -1,0 +1,25 @@
+---
+# LLMSafeSpaces CI on the home cluster, no DinD (design: LLMSafeSpaces
+# docs/ci/self-hosted-runners.md). Two unprivileged gha-runner-scale-set
+# releases in arc-runners, labels llmsafespaces-home (large) and
+# llmsafespaces-home-small, one GitHub App secret (App 6490148). Lives
+# under actions-runner-system/ so the .sops.yaml ci rule and the ci-age-key
+# decryption patch apply to the App secret.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: llmsafespaces-home
+  namespace: flux-system
+  labels:
+    sops.home.arpa/scope: ci
+spec:
+  dependsOn:
+    - name: actions-runner-controller
+  interval: 1h
+  path: ./kubernetes/apps/actions-runner-system/llmsafespaces-home/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: home-kubernetes
+  targetNamespace: arc-runners
+  wait: false

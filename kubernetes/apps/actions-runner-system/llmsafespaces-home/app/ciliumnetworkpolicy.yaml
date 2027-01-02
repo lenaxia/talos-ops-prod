@@ -1,0 +1,121 @@
+---
+# Runner pods receive nothing. An empty ingress rule turns on default-deny
+# and allows no peer.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: arc-runners
+spec:
+  endpointSelector: {}
+  ingress:
+    - {}
+---
+# Egress: cluster DNS, Athens (ci-cache), and the internet on 80/443 only.
+# "world" includes the LAN, so egressDeny (which always wins over the
+# allows) removes every private, CGNAT and link-local range, the nodes,
+# the API server, and every other namespace by identity. Proven by the
+# pre-unsuspend probe in the PR that added this file.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: runner-egress
+  namespace: arc-runners
+spec:
+  endpointSelector: {}
+  egress:
+    # Cluster DNS only (CoreDNS; kube-proxy replacement resolves the
+    # 10.96.0.10 ClusterIP to these pods).
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    # Athens (GOPROXY) in ci-cache.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: ci-cache
+            k8s:app.kubernetes.io/name: athens
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+    # The internet, web ports only.
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+            - port: "80"
+              protocol: TCP
+  egressDeny:
+    - toCIDRSet:
+        # RFC1918, incl. pods 10.69.0.0/16 and services 10.96.0.0/16.
+        - cidr: 10.0.0.0/8
+        - cidr: 172.16.0.0/12
+        # RFC1918: nodes 192.168.3.x and the API VIP 192.168.3.30, the LB
+        # pool 192.168.5.0/24, PiKVM 192.168.4.1, IoT 192.168.6.0/24, ...
+        - cidr: 192.168.0.0/16
+        # CGNAT / Tailscale.
+        - cidr: 100.64.0.0/10
+        # Link-local (Talos hostDNS 169.254.116.108, metadata 169.254.169.254).
+        - cidr: 169.254.0.0/16
+        - cidr: 127.0.0.0/8
+        - cidr: 0.0.0.0/8
+        - cidr: 192.0.0.0/24
+        - cidr: 198.18.0.0/15
+        - cidr: 224.0.0.0/4
+        - cidr: 240.0.0.0/4
+    # Explicit, for audit (all inside 192.168.0.0/16 above): the physical
+    # LAN 192.168.0.0/20 (router .0.1, DNS .0.2/.0.5/.0.6, NAS .0.120), the
+    # LB pool 192.168.5.0/24, and PiKVM 192.168.4.1.
+    - toCIDRSet:
+        - cidr: 192.168.0.0/20
+        - cidr: 192.168.5.0/24
+        - cidr: 192.168.4.1/32
+    # Nodes, the API server and Cilium-internal identities.
+    - toEntities:
+        - host
+        - remote-node
+        - kube-apiserver
+        - health
+        - ingress
+    # Every other namespace by identity (incl. runner -> runner here).
+    - toEndpoints:
+        - matchExpressions:
+            - key: k8s:io.kubernetes.pod.namespace
+              operator: NotIn
+              values:
+                - kube-system
+                - ci-cache
+    # kube-system pods other than CoreDNS.
+    - toEndpoints:
+        - matchExpressions:
+            - key: k8s:io.kubernetes.pod.namespace
+              operator: In
+              values:
+                - kube-system
+            - key: k8s:k8s-app
+              operator: NotIn
+              values:
+                - kube-dns
+    # ci-cache pods other than Athens.
+    - toEndpoints:
+        - matchExpressions:
+            - key: k8s:io.kubernetes.pod.namespace
+              operator: In
+              values:
+                - ci-cache
+            - key: k8s:app.kubernetes.io/name
+              operator: NotIn
+              values:
+                - athens
