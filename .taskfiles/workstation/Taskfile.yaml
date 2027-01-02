@@ -47,6 +47,17 @@ tasks:
       # removes a runtime dependency and is the same source the proxy used.
       # Each `gh_release_install` call fetches the latest release from
       # api.github.com and picks the asset whose name matches the local arch.
+      #
+      # Every GitHub fetch goes through `gh_curl`: unauthenticated
+      # api.github.com calls share the runner egress IP's 60 req/hr budget,
+      # so parallel e2e runs intermittently died mid-install with
+      # "curl: (22) The requested URL returned error: 403" (e2e run
+      # 53169320336, attempt 1 — talhelper). gh_curl authenticates with the
+      # job's GITHUB_TOKEN when set (curl does not forward an Authorization
+      # header on cross-host redirects, so the token is never sent to the
+      # release CDN host) and retries transient failures with backoff.
+      # Downloads use -o files rather than stdout pipes so a retried attempt
+      # can never append into a partially-consumed stream.
       - cmd: |
           set -euo pipefail
           ARCH=$(uname -m)
@@ -55,15 +66,38 @@ tasks:
               aarch64|arm64)  ARCH='arm64' ;;
               *) echo "unsupported arch: $ARCH" >&2; exit 1 ;;
           esac
+          gh_curl() {
+              local attempt=1 max_attempts=3 rc
+              local auth=()
+              if [ -n "${GITHUB_TOKEN:-}" ]; then
+                  auth=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+              fi
+              while :; do
+                  rc=0
+                  curl -fsSL "${auth[@]}" "$@" || rc=$?
+                  if [ "$rc" -eq 0 ]; then
+                      return 0
+                  fi
+                  if [ "$attempt" -ge "$max_attempts" ]; then
+                      echo "curl failed after ${max_attempts} attempts (exit ${rc}): $*" >&2
+                      return "$rc"
+                  fi
+                  echo "curl attempt ${attempt}/${max_attempts} failed (exit ${rc}); retrying in $((attempt * 10))s" >&2
+                  sleep $((attempt * 10))
+                  attempt=$((attempt + 1))
+              done
+          }
           gh_release_install() {
               local repo="$1" name="$2" asset_re="$3"
-              local release
-              release=$(curl -fsSL "https://api.github.com/repos/${repo}/releases/latest")
+              local tmpfile
+              tmpfile=$(mktemp)
+              gh_curl -o "$tmpfile" "https://api.github.com/repos/${repo}/releases/latest"
               local url
-              url=$(printf '%s' "$release" \
-                  | jq -r --arg arch "$ARCH" --arg re "$asset_re" \
+              url=$(jq -r --arg arch "$ARCH" --arg re "$asset_re" \
                       '.assets[] | select(.name|test($re)) | select(.name|test($arch;"i")) | .browser_download_url' \
+                      "$tmpfile" \
                   | head -n1)
+              rm -f "$tmpfile"
               if [ -z "$url" ]; then
                   echo "no asset matched repo=$repo arch=$ARCH pattern=$asset_re" >&2
                   return 1
@@ -72,7 +106,8 @@ tasks:
               case "$url" in
                   *.tar.gz|*.tgz)
                       local tmpdir; tmpdir=$(mktemp -d)
-                      curl -fsSL "$url" | tar xzf - -C "$tmpdir"
+                      gh_curl -o "$tmpdir/download.tar.gz" "$url"
+                      tar xzf "$tmpdir/download.tar.gz" -C "$tmpdir"
                       # Find the named binary in the extracted tree and move it.
                       local found
                       found=$(find "$tmpdir" -type f -name "$name" -perm -u+x | head -n1)
@@ -86,12 +121,12 @@ tasks:
                       rm -rf "$tmpdir"
                       ;;
                   *)
-                      curl -fsSL -o "$name" "$url"
+                      gh_curl -o "$name" "$url"
                       ;;
               esac
               chmod +x "$name" 2>/dev/null || true
           }
-          export -f gh_release_install
+          export -f gh_curl gh_release_install
           export ARCH
           gh_release_install budimanjojo/talhelper        talhelper    'talhelper.*linux'
           gh_release_install cloudflare/cloudflared       cloudflared  'cloudflared-linux'
@@ -103,17 +138,43 @@ tasks:
           gh_release_install mikefarah/yq                 yq           "yq_linux_${ARCH}"
           gh_release_install siderolabs/talos             talosctl     "talosctl-linux-${ARCH}"
           gh_release_install yannh/kubeconform            kubeconform  "kubeconform.*linux.*${ARCH}"
-      - cmd: |
-          curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl";
-          curl -sSfL -o sops https://github.com/getsops/sops/releases/download/v3.11.0/sops-v3.11.0.linux.amd64
-        platforms: ['linux/amd64']
-      - cmd: |
-          curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/arm64/kubectl";
-          curl -sSfL -o sops https://github.com/getsops/sops/releases/download/v3.11.0/sops-v3.11.0.linux.arm64
-        platforms: ['linux/arm64']
+          # kubectl (dl.k8s.io — not GitHub, no per-IP API budget to exhaust)
+          # and the pinned sops release asset. Same URLs/versions as the
+          # previous per-platform cmd blocks; the arch is detected above, so
+          # a single block covers linux/amd64 and linux/arm64 alike.
+          curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/${ARCH}/kubectl"
+          gh_curl -sSfL -o sops "https://github.com/getsops/sops/releases/download/v3.11.0/sops-v3.11.0.linux.${ARCH}"
+          # The installer script downloads the binary itself and sends the
+          # same Bearer header when MINIJINJA_CLI_GITHUB_TOKEN is set, so
+          # bridge it from GITHUB_TOKEN. Retry the whole install (script
+          # fetch + binary download) to ride out the same transient 403s.
+          export MINIJINJA_CLI_GITHUB_TOKEN="${MINIJINJA_CLI_GITHUB_TOKEN:-${GITHUB_TOKEN:-}}"
+          minijinja_install() {
+              local tmp
+              tmp=$(mktemp)
+              gh_curl -sSfL -o "$tmp" "https://github.com/mitsuhiko/minijinja/releases/latest/download/minijinja-cli-installer.sh"
+              bash "$tmp"
+              rm -f "$tmp"
+          }
+          for attempt in 1 2 3; do
+              if minijinja_install; then
+                  break
+              else
+                  # Capture in an else branch: reading '$?' after a failed
+                  # 'if' with no else yields the if-statement's own status
+                  # (0), which made total failure exit 0 — a silent green
+                  # gate. Regression-tested in tests/test_e2e_retry_loops.py.
+                  rc=$?
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                  echo "minijinja install failed after 3 attempts (exit ${rc})" >&2
+                  exit "$rc"
+              fi
+              echo "minijinja install attempt ${attempt}/3 failed (exit ${rc}); retrying in $((attempt * 10))s" >&2
+              sleep $((attempt * 10))
+          done
       - cmd: chmod +x kubectl sops
       - cmd: curl -sSfL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
-      - cmd: curl -sSfL https://github.com/mitsuhiko/minijinja/releases/latest/download/minijinja-cli-installer.sh | bash
     env:
       MINIJINJA_CLI_INSTALL_DIR: '.'
       MINIJINJA_CLI_UNMANAGED_INSTALL: 'true'

@@ -19,6 +19,16 @@ concurrency:
 env:
   HOMEBREW_DOWNLOAD_CONCURRENCY: "1"
 
+# The workstation jobs pass the job's GITHUB_TOKEN into their download
+# steps to authenticate GitHub release fetches (gh_curl in the workstation
+# tasks; the archlinux makepkg DLAGENT wrapper below). Scope it to
+# read-only — the archlinux job additionally exposes the token to AUR
+# PKGBUILD build code, so keep it least-privileged. Nothing in this
+# workflow writes to the repo (caching uses the runtime token, not this
+# one).
+permissions:
+  contents: read
+
 jobs:
   archlinux:
     name: workstation (archlinux)
@@ -36,12 +46,71 @@ jobs:
         # stays /github/home (root-owned), so any AUR package built with Go
         # (yay's own self-update) fails: "failed to initialize build cache
         # at /github/home/.cache/go-build: permission denied".
-        run: >-
-          sudo -E -H -u ab -D~ bash -c '
-          cd $GITHUB_WORKSPACE;
-          yay -Syu --needed --noconfirm --noprogressbar go-task;
-          go-task workstation:arch
-          '
+        #
+        # Downloads: AUR PKGBUILDs (talhelper-bin, stern-bin, ...) fetch
+        # pinned assets from github.com release URLs via makepkg's curl,
+        # unauthenticated — the shared runner egress IP's anonymous budget
+        # runs out and makepkg dies with "curl: (22) The requested URL
+        # returned error: 403" (e2e run 53169320336, attempt 1). makepkg
+        # splits DLAGENTS entries on spaces without shell parsing, so an
+        # Authorization header can't live in makepkg.conf; instead the
+        # https DLAGENT points at a root-owned curl wrapper that reads
+        # GITHUB_TOKEN from the environment (preserved through sudo -E).
+        # The user makepkg.conf is generated from the image's current
+        # /etc/makepkg.conf so only the https entry changes and the other
+        # agents track the image. The step-level retry loop re-runs yay on
+        # failure; --needed makes re-runs skip already-installed packages,
+        # so a retry resumes where the previous attempt died.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cat > /usr/local/bin/gh-auth-curl <<'WRAPPER'
+          #!/bin/bash
+          # makepkg https DLAGENT (installed by the e2e archlinux job):
+          # authenticate GitHub release downloads with the job token and
+          # retry transient failures. curl does not forward the
+          # Authorization header on cross-host redirects, so the token is
+          # never sent to the release CDN host.
+          args=()
+          if [ -n "${GITHUB_TOKEN:-}" ]; then
+            args+=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+          fi
+          exec /usr/bin/curl -qfL "${args[@]}" --connect-timeout 6 --retry 3 --retry-delay 4 --retry-all-errors "$@"
+          WRAPPER
+          chmod 0755 /usr/local/bin/gh-auth-curl
+          ab_home=$(getent passwd ab | cut -d: -f6)
+          source /etc/makepkg.conf
+          {
+            printf 'DLAGENTS=(\n'
+            for d in "${DLAGENTS[@]}"; do
+              if [[ $d == https::* ]]; then
+                printf "  '%s'\n" 'https::/usr/local/bin/gh-auth-curl --connect-timeout 6 --retry 3 --retry-delay 4 -o %o %u'
+              else
+                printf "  '%s'\n" "$d"
+              fi
+            done
+            printf ')\n'
+          } > "$ab_home/.makepkg.conf"
+          rc=1
+          for attempt in 1 2 3; do
+            if sudo -E -H -u ab -D~ bash -c '
+            cd $GITHUB_WORKSPACE;
+            yay -Syu --needed --noconfirm --noprogressbar go-task;
+            go-task workstation:arch
+            '; then
+              rc=0
+              break
+            else
+              # Capture in an else branch: reading '$?' after a failed 'if'
+              # with no else yields the if-statement's own status (0), which
+              # made total failure exit 0 — a silent green gate.
+              # Regression-tested in tests/test_e2e_retry_loops.py.
+              rc=$?
+            fi
+            echo "arch deps attempt ${attempt}/3 failed (exit ${rc}); retrying in $((attempt * 10))s" >&2
+            sleep $((attempt * 10))
+          done
+          exit "$rc"
 
   generic-linux:
     name: workstation (generic-linux)
@@ -60,6 +129,14 @@ jobs:
 
       - name: Run Workstation Generic linux tasks
         shell: bash
+        # gh_curl (workstation Taskfile) authenticates api.github.com and
+        # github.com release-asset downloads with this token: anonymous
+        # calls share the runner egress IP's 60 req/hr api.github.com budget
+        # and intermittently 403 mid-run (e2e run 53169320336, attempt 1,
+        # talhelper). Without it (local runs) gh_curl degrades to plain
+        # retrying curl.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: task workstation:generic-linux
 
   configure:
