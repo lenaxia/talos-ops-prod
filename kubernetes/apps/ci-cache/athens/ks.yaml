@@ -1,0 +1,18 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ci-cache-athens
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cluster-storage-longhorn
+  interval: 1h
+  path: ./kubernetes/apps/ci-cache/athens/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: home-kubernetes
+  targetNamespace: ci-cache
+  wait: true
+  timeout: 5m

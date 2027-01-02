@@ -1,0 +1,12 @@
+---
+# CI never starves home: runner pods never preempt anything, and any home
+# pod that cannot schedule preempts them first (their jobs fail and are
+# re-run).
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: ci-runner-low
+value: -100
+preemptionPolicy: Never
+globalDefault: false
+description: "ARC CI runners (arc-runners): never preempt home workloads; first to be preempted."

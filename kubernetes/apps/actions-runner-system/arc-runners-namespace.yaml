@@ -1,0 +1,17 @@
+---
+# Runner pods of the llmsafespaces-home scale sets (./llmsafespaces-home).
+# Unprivileged by construction: restricted PSA, enforced. Only the
+# AutoscalingRunnerSets, their no-permission runner ServiceAccount, the
+# App secret (read by the controller, never mounted by a runner) and the
+# ephemeral runner pods live here. Listener pods run in
+# actions-runner-system.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: arc-runners
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
