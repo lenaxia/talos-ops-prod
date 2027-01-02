@@ -47,6 +47,10 @@ spec:
         - cidr: 169.254.0.0/16
         - cidr: 127.0.0.0/8
         - cidr: 0.0.0.0/8
+        # IPv6, defensive (the cluster is IPv4-only today).
+        - cidr: fc00::/7
+        - cidr: fe80::/10
+        - cidr: ::1/128
     - toEntities:
         - host
         - remote-node

@@ -120,7 +120,9 @@ spec:
                 - openebs-system
                 - llm-relay
                 - actions-runner-system
+                - arc-runners
                 - cert-manager
+                - ci-cache
                 - flux-system
                 - gokore-ci
                 - kyverno

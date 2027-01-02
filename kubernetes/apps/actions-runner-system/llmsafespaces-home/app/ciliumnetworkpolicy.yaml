@@ -75,6 +75,12 @@ spec:
         - cidr: 198.18.0.0/15
         - cidr: 224.0.0.0/4
         - cidr: 240.0.0.0/4
+        # IPv6, defensive: the cluster is IPv4-only (Cilium ipv6.enabled
+        # false, IPv4 pod/service nets and node addresses), but `world`
+        # also selects world-ipv6, so these stay denied if IPv6 is enabled.
+        - cidr: fc00::/7
+        - cidr: fe80::/10
+        - cidr: ::1/128
     # Explicit, for audit (all inside 192.168.0.0/16 above): the physical
     # LAN 192.168.0.0/20 (router .0.1, DNS .0.2/.0.5/.0.6, NAS .0.120), the
     # LB pool 192.168.5.0/24, and PiKVM 192.168.4.1.
