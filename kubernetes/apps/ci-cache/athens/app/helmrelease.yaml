@@ -26,6 +26,8 @@ spec:
     controllers:
       athens:
         type: deployment
+        serviceAccount:
+          identifier: athens
         replicas: 1
         strategy: Recreate
         pod:
@@ -90,6 +92,10 @@ spec:
               limits:
                 cpu: "1"
                 memory: 1Gi
+    # Athens' own SA: no token (it never talks to the API), no bindings.
+    serviceAccount:
+      athens:
+        automountServiceAccountToken: false
     service:
       app:
         controller: athens

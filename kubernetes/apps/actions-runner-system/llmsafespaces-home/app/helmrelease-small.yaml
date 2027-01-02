@@ -58,6 +58,10 @@ spec:
           # Both sets; the anti-affinity below allows one CI pod per node.
           ci.home.arpa/runner: "true"
       spec:
+        # Our own no-permission SA (./serviceaccounts.yaml, token automount
+        # off on the SA too); setting it also stops the chart rendering its
+        # <release>-gha-rs-no-permission SA.
+        serviceAccountName: llmsafespaces-home-small-runner
         automountServiceAccountToken: false
         enableServiceLinks: false
         hostNetwork: false
