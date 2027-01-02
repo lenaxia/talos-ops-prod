@@ -2,31 +2,46 @@
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 name: "Labeler"
 
+# Root cause of the 100/100 `startup_failure` (0 jobs) streak that began
+# 2026-12-02/03: GitHub's default Actions event policy now BLOCKS the
+# `pull_request_target` event in public repositories unless a repo/org
+# Actions policy explicitly allows it. talos-ops-prod is public, so every
+# pull_request_target run of this file was refused before any job was
+# created (conclusion: startup_failure; the reason is only rendered on the
+# run page, never via the API). The file itself was always valid — the lone
+# workflow_dispatch run (2026-12-31, from main, sha d9d79df) succeeded.
+#
+# Fix: trigger on `pull_request` instead — GitHub's recommended replacement
+# when no secrets are needed. All PRs here come from same-repo branches
+# (lenaxia / renovate / app bots), so `pull_request` covers them and keeps
+# pull-requests: write. Fork PRs are skipped via the job `if:` (their token
+# is read-only on pull_request and cannot label anyway). If fork-PR labeling
+# is ever needed, allow `pull_request_target` under Settings > Actions >
+# Policies targeting .github/workflows/labeler.yaml — do NOT revert this
+# trigger blindly, or the startup_failure streak resumes.
+#
+# `configuration-path` was dropped and the config renamed from
+# .github/labeler.yaml to .github/labeler.yml: the action's default lookup
+# is .github/labeler.yml and the input is honored on pull_request_target,
+# so the old dot-yaml path would not resolve on `pull_request`.
+
 on:
   workflow_dispatch:
-  pull_request_target:
+  pull_request:
     branches: ["main"]
 
 jobs:
   labeler:
     name: Labeler
+    # Fork PRs get a read-only GITHUB_TOKEN on `pull_request` and cannot be
+    # labeled ("Resource not accessible by integration") — skip them cleanly
+    # instead of failing red. workflow_dispatch has no pull_request context,
+    # so the guard evaluates true there and the job still runs.
+    if: github.event.pull_request.head.repo.fork != true
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
     steps:
       - name: Labeler
-        # 100/100 startup_failure (0 jobs, "workflow file issue") on every
-        # pull_request_target since at least 2026-12-11 — zero successes ever.
-        # Verified: the file validates against the SchemaStore workflow
-        # schema, and refs/tags/v7 and v7.0.0 both resolve to the same
-        # upstream commit (bf12e9b), so ref resolution is NOT the cause —
-        # @v7 on main still startup_fails on 2026-12-31. GitHub exposes no
-        # parse error for job-less startup_failure runs via the API; the
-        # actual startup error needs the Actions UI. This pin is hygiene
-        # only. Verify via workflow_dispatch after merge; if it still fails,
-        # bisect the trigger block (pull_request_target is the only trigger
-        # unique to this file).
         uses: actions/labeler@v7.0.0
-        with:
-          configuration-path: .github/labeler.yaml
